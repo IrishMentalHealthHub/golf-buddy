@@ -1,0 +1,480 @@
+/* Golf Buddy — programme logic (pure functions, tested with Node).
+ *
+ * The coach sets the plan: each day's session comes from the programme week, the day type
+ * (day off / short day off / work day / rest) and the gym schedule. Phase 1 takes day types
+ * from your weekly pattern (Roster Buddy fills them in from phase 2).
+ */
+(function (root) {
+  "use strict";
+  const G = (typeof module !== "undefined" && module.exports) ? require("./data.js") : root.GBData;
+  const byId = Object.fromEntries(G.DRILLS.map(d => [d.id, d]));
+
+  // ---------- dates (local, ISO yyyy-mm-dd) ----------
+  const pad = n => String(n).padStart(2, "0");
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const diffDays = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
+  const weekday = s => (parse(s).getDay() + 6) % 7; // 0 = Monday
+  const mondayOf = s => addDays(s, -weekday(s));
+
+  const DAY_TYPES = {
+    off: { label: "Day off", short: "Off", mins: 240 },
+    short: { label: "Short day off", short: "Short", mins: 90 },
+    work: { label: "Work day", short: "Work", mins: 40 },
+    rest: { label: "Rest day", short: "Rest", mins: 15 },
+    night: { label: "Night shift / after nights", short: "Night", mins: 15 },
+  };
+  const TYPE_ORDER = ["off", "short", "work", "night", "rest"];
+
+  const REASONS = {
+    work: "Work ran over",
+    plans: "Plans came up",
+    wrecked: "Wrecked / low energy",
+    sore: "Sore or a niggle",
+    weather: "Weather",
+    skipped: "Just didn't do it",
+  };
+  // Reasons where the work carries forward (wrecked/sore ease off instead).
+  const CARRY = new Set(["work", "plans", "weather", "skipped"]);
+
+  // ---------- state ----------
+  function blankState() {
+    return {
+      v: 1,
+      profile: {
+        t: 0,
+        start: null,                                     // programme start (ISO, any day; weeks run from it)
+        week: ["work", "work", "off", "work", "short", "off", "rest"], // Mon..Sun default pattern
+        goals: G.STARTING_PROFILE.map(p => ({ ...p })),
+        notes: "",
+        equipment: { slamBall: "", bands: "", clubs: Object.fromEntries(G.CLUBS.map(c => [c, ""])) },
+      },
+      dayTypes: {},  // date -> {v, t}
+      checkins: {},  // date -> {sleep, soreness, energy, t}
+      logs: {},      // "date|drillId" -> {done, score, note, t}
+      blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
+    };
+  }
+
+  function normState(s) {
+    const b = blankState();
+    if (!s || typeof s !== "object") return b;
+    const out = { ...b, ...s };
+    out.profile = { ...b.profile, ...(s.profile || {}) };
+    out.profile.equipment = { ...b.profile.equipment, ...((s.profile || {}).equipment || {}) };
+    out.profile.equipment.clubs = { ...b.profile.equipment.clubs, ...(((s.profile || {}).equipment || {}).clubs || {}) };
+    if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
+    if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
+    for (const k of ["dayTypes", "checkins", "logs", "blocks"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    return out;
+  }
+
+  // Two devices: newest edit wins, per record.
+  function mergeMap(a = {}, b = {}) {
+    const out = { ...a };
+    for (const [k, v] of Object.entries(b)) if (!out[k] || (v && (v.t || 0) > (out[k].t || 0))) out[k] = v;
+    return out;
+  }
+  function mergeStates(a, b) {
+    a = normState(a); b = normState(b);
+    return {
+      v: 1,
+      profile: (b.profile.t || 0) > (a.profile.t || 0) ? b.profile : a.profile,
+      dayTypes: mergeMap(a.dayTypes, b.dayTypes),
+      checkins: mergeMap(a.checkins, b.checkins),
+      logs: mergeMap(a.logs, b.logs),
+      blocks: mergeMap(a.blocks, b.blocks),
+    };
+  }
+  function fingerprint(s) {
+    const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
+    s = normState(s);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks)]);
+  }
+
+  // ---------- programme calendar ----------
+  // Week 0 = baseline. Then a 51-week cycle: 8 six-week blocks (weeks 1–5 train, week 6 test + deload) and 3 weeks off. With the baseline, year one is 52 weeks.
+  const progDay = (s, date) => s.profile.start ? diffDays(s.profile.start, date) : -1;
+  const weekIndex = (s, date) => Math.floor(progDay(s, date) / 7);
+  const weekStart = (s, date) => addDays(s.profile.start, weekIndex(s, date) * 7);
+  const dayType = (s, date) => (s.dayTypes[date] && s.dayTypes[date].v) || s.profile.week[weekday(date)] || "work";
+  const yearWeek = w => (w - 1) % 51;                     // 0..50 for w >= 1
+  function blockOf(w) {
+    if (w <= 0) return 0;
+    const yw = yearWeek(w);
+    return yw < 48 ? Math.floor(yw / 6) + 1 : 9;           // 9 = year-end break
+  }
+  const weekInBlock = w => (w <= 0 ? 0 : blockOf(w) === 9 ? yearWeek(w) - 47 : (yearWeek(w) % 6) + 1);
+  const isTestWeek = w => { const b = blockOf(w); return b >= 1 && b <= 8 && weekInBlock(w) === 6; };
+  const rirFor = wib => (wib <= 1 ? 3 : wib <= 3 ? 2 : 1);
+
+  function gymPhase(w) {
+    if (w <= 0) return "baseline";
+    const b = blockOf(w);
+    if (b === 9) return "off";
+    if (isTestWeek(w)) return "deload";
+    return G.BLOCKS[b].gym[weekInBlock(w) - 1];
+  }
+  function blockName(w) {
+    if (w < 0) return "Not started";
+    if (w === 0) return "Baseline week";
+    const b = blockOf(w);
+    if (b === 9) return `Year-end break · week ${weekInBlock(w)} of 3`;
+    if (isTestWeek(w)) return `Block ${b} · ${G.BLOCKS[b].name} · testing + deload week`;
+    return `Block ${b} · ${G.BLOCKS[b].name} · week ${weekInBlock(w)}`;
+  }
+  function dose(phase, w) {
+    const d = (G.GYM_PHASES[phase] || G.GYM_PHASES.muscle).dose;
+    return d.replace("{rir}", String(rirFor(weekInBlock(w))));
+  }
+
+  // ---------- levels (from testing-week results) ----------
+  function levelFromScore(L, score) {
+    let lvl = 0;
+    L.marks.forEach((m, i) => { if (L.better === "high" ? score >= m : score <= m) lvl = i + 1; });
+    return lvl;
+  }
+  // Move up on one pass; drop only after failing the held level in two tests running.
+  function levels(s) {
+    const out = {};
+    for (const L of G.LEVELS) {
+      const h = history(s, L.test);
+      if (!h.length) { out[L.area] = { ...L, level: null, last: null, next: L.marks[0] }; continue; }
+      const a = levelFromScore(L, h[h.length - 1].score);
+      const bLvl = h.length > 1 ? levelFromScore(L, h[h.length - 2].score) : a;
+      const level = Math.max(a, bLvl);
+      out[L.area] = { ...L, level, last: h[h.length - 1], next: level < 4 ? L.marks[level] : null };
+    }
+    return out;
+  }
+  // Session areas → the level(s) that drive them.
+  const AREA_LEVELS = { strike: ["strike"], putting: ["putting", "lag"], short: ["short", "bunker"], wedges: ["wedges"], irons: ["irons"], long: ["long"], course: ["course"] };
+  function areaLevel(lv, area) {
+    const ls = (AREA_LEVELS[area] || []).map(a => lv[a] && lv[a].level).filter(x => x != null);
+    return ls.length ? Math.min(...ls) : null;
+  }
+  function areaStage(lv, area, fallback) {
+    const l = areaLevel(lv, area);
+    if (l == null) return fallback;
+    return l < 2 ? "build" : "game";
+  }
+  // Time weighting: below L2 gets ~10% more, L4 drops to maintenance.
+  function weightMins(lv, area, mins) {
+    const l = areaLevel(lv, area);
+    if (l == null) return mins;
+    if (l < 2) return Math.round(mins * 1.1);
+    if (l >= 4) return Math.round(mins * 0.7);
+    return mins;
+  }
+  function weakestArea(lv) {
+    const cands = ["strike", "putting", "short", "wedges", "irons", "long"].map(a => [a, areaLevel(lv, a)]).filter(x => x[1] != null);
+    if (!cands.length) return "strike";
+    cands.sort((x, y) => x[1] - y[1]);
+    return cands[0][0];
+  }
+
+  // ---------- weekly slots ----------
+  const CAP = { off: 240, short: 90, work: 40, rest: 0, night: 0 };
+  function weekTests(w) {
+    const b = blockOf(w);
+    return [...G.TESTS.every, ...(b % 2 === 0 ? G.TESTS.second : []), ...(b >= 4 ? G.TESTS.from4 : [])];
+  }
+  function weekSlots(s, start) {
+    const w = weekIndex(s, start);
+    const b = blockOf(w);
+    const phase = gymPhase(w);
+    const B = G.BLOCKS[b] || { full: 0, home: 0 };
+    const fullTarget = b === 9 ? 1 : B.full, homeTarget = b === 9 ? 0 : B.home;
+    const days = [...Array(7)].map((_, i) => addDays(start, i));
+    const types = days.map(d => dayType(s, d));
+    const gym = {}, speed = {};
+    let full = 0, home = 0, sp = 0;
+    types.forEach((t, i) => { if ((t === "off" || t === "short") && full < fullTarget) { gym[days[i]] = "full"; full++; } });
+    types.forEach((t, i) => { if (t === "work" && home < homeTarget + (fullTarget - full)) { gym[days[i]] = "home"; home++; } });
+    // Speed twice a week (low-volume overspeed): days off first, then short days without gym. Not in test or break weeks.
+    if (!isTestWeek(w) && b !== 9) {
+      types.forEach((t, i) => { if (t === "off" && sp < 2) { speed[days[i]] = true; sp++; } });
+      types.forEach((t, i) => { if (t === "short" && gym[days[i]] !== "full" && sp < 2) { speed[days[i]] = true; sp++; } });
+    }
+    const offDays = days.filter((d, i) => types[i] === "off");
+    const qualifier = offDays.length >= 2 ? offDays[offDays.length - 1] : null;
+    // D1 rule: strike, putting, short game 3+ times a week; work-day golf sessions fill the gaps.
+    const count = { strike: 0, putting: 0, short: 0 };
+    days.forEach((d, i) => {
+      const t = types[i];
+      if (t === "off" && d === qualifier) { count.putting++; count.short++; }
+      else if (t === "off") { count.strike++; count.putting++; count.short++; }
+      else if (t === "short" && gym[d] === "full") count.putting++;
+      else if (t === "short") { count.strike++; count.putting++; count.short++; }
+    });
+    const workFocus = {};
+    days.forEach((d, i) => {
+      if (types[i] !== "work" || gym[d] === "home") return;
+      const two = Object.keys(count).sort((a, c) => count[a] - count[c] || a.localeCompare(c)).slice(0, 2);
+      two.forEach(a => count[a]++);
+      workFocus[d] = two;
+    });
+    const gymLetter = {};
+    let n = 0;
+    days.forEach(d => { if (gym[d] === "full") gymLetter[d] = ((w * 2 + n++) % 2) ? "B" : "A"; });
+    // Testing week: spread the tests over the week, longest first, into the day with most room.
+    const tests = {};
+    if (isTestWeek(w)) {
+      const room = Object.fromEntries(days.map((d, i) => [d, CAP[types[i]] || 0]));
+      days.forEach(d => { tests[d] = []; if (gym[d] === "full") room[d] -= 40; if (gym[d] === "home") room[d] = 0; });
+      const list = weekTests(w).map(id => byId[id]).sort((a, c) => c.mins - a.mins);
+      const used = Object.fromEntries(days.map(d => [d, 0]));
+      // The qualifier goes on the last day off; everything else spreads to the day with least testing so far.
+      const q = list.find(t => t.id === "t-qual");
+      if (q && qualifier) { tests[qualifier].push(q.id); room[qualifier] -= q.mins; used[qualifier] += q.mins; }
+      for (const t of list) {
+        if (t.id === "t-qual" && qualifier) continue;
+        let best = null;
+        for (const d of days) if (room[d] >= t.mins && (best === null || used[d] < used[best] || (used[d] === used[best] && room[d] > room[best]))) best = d;
+        if (best === null) best = days.reduce((a, d) => (room[d] > room[a] ? d : a), days[0]);
+        tests[best].push(t.id); room[best] -= t.mins; used[best] += t.mins;
+      }
+    }
+    return { gym, speed, qualifier, gymLetter, types, days, workFocus, tests, phase };
+  }
+
+  // ---------- drill picking ----------
+  function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function pick(areas, mins, stage, seed, where) {
+    let pool = G.DRILLS.filter(d => areas.includes(d.area) && d.mins <= Math.max(mins, 15) && (!where || d.where === where || d.where === "any"));
+    if (!pool.length) return [];
+    const rot = list => { const st = hash(seed) % (list.length || 1); return list.map((_, i) => list[(st + i) % list.length]); };
+    const ordered = [...rot(pool.filter(d => d.stage === stage || d.stage === "both")), ...rot(pool.filter(d => d.stage !== stage && d.stage !== "both"))];
+    const out = []; let total = 0;
+    for (const d of ordered) {
+      if (out.length >= 3 || total >= mins * 0.8) break;
+      out.push(d.id); total += d.mins;
+    }
+    return out;
+  }
+
+  const B = (id, area, title, mins, drills, extra) => Object.assign({ id, area, title, mins, drills }, extra || {});
+
+  // ---------- check-in ----------
+  function readiness(c) {
+    if (!c) return null;
+    const v = (Number(c.sleep) + Number(c.energy) + (10 - Number(c.soreness))) / 3;
+    return Math.round(v * 10) / 10;
+  }
+  function readinessLevel(r) {
+    if (r == null) return null;
+    if (r < 4.5) return { key: "easy", label: "Easy day", note: "Low scores: speed work is off, gym becomes mobility plus light sets, golf volume drops about 30%." };
+    if (r < 6.5) return { key: "steady", label: "Steady day", note: "Middling scores: no speed work today, and leave 2 extra reps in the tank in the gym." };
+    return { key: "go", label: "Full go", note: "Good scores: train as planned." };
+  }
+  // Recovery rule: two easy days in a row make the next day light, unless today's check-in is a full go.
+  function dayLevel(s, date) {
+    const today = readinessLevel(readiness(s.checkins[date]));
+    const r1 = readiness(s.checkins[addDays(date, -1)]), r2 = readiness(s.checkins[addDays(date, -2)]);
+    if (r1 != null && r2 != null && r1 < 4.5 && r2 < 4.5 && !(today && today.key === "go"))
+      return { key: "easy", label: "Light day", note: "Two easy days in a row, so today is light automatically: no speed work, mobility instead of heavy gym, less golf volume.", auto: true };
+    return today;
+  }
+
+  // ---------- the day's session ----------
+  const NAMES = { wedges: "Wedges", irons: "Irons", long: "Long game", strike: "Strike + low point", putting: "Putting", short: "Chipping & pitching" };
+  const WHERE = { strike: "range", putting: "green", short: null, wedges: "range", irons: "range", long: "range" };
+
+  function session(s, date) {
+    s = normState(s);
+    const pd = progDay(s, date);
+    const type = dayType(s, date);
+    if (!s.profile.start || pd < 0) return { preStart: true, date, type, blocks: [] };
+    const w = Math.floor(pd / 7);
+    const b = blockOf(w), wib = weekInBlock(w);
+    const phase = gymPhase(w);
+    const level = dayLevel(s, date);
+    const seed = `${date}`;
+    const blocks = [];
+    const base = { date, type, week: w, blockNo: b, weekInBlock: wib, phase, block: blockName(w), level };
+
+    if (type === "night") {
+      blocks.push(B("mob", "mobility", "Gentle mobility", 10, ["k-flow"], { note: "Sleep comes first. If you're working tonight, a 20–30 minute nap beforehand helps. No hard gym, speed or long practice today." }));
+      blocks.push(B("mind", "mental", "Breathing", 5, ["breath"]));
+      return finish({ ...base, title: "Night shift · recovery", blocks });
+    }
+
+    if (w === 0) {
+      const day = G.BASELINE[pd];
+      blocks.push(B("mob", "mobility", "Mobility primer", 10, ["k-mob10"]));
+      if (day.tests.length) blocks.push(B("tests", "test", day.title, day.tests.reduce((a, t) => a + byId[t].mins, 0), day.tests,
+        { note: type === "work" && day.tests.some(t => byId[t].mins > 60) ? "Long test: do it on your next day off and mark this as missed with a reason." : null }));
+      else blocks.push(B("rest", "mental", "Rest + breathing", 5, ["breath"]));
+      return finish({ ...base, title: `Baseline · ${day.title}`, blocks });
+    }
+
+    const slots = weekSlots(s, weekStart(s, date));
+    const gym = slots.gym[date];
+    const lv = levels(s);
+    const BL = G.BLOCKS[b];
+    const defStage = b === 1 || (b === 2 && wib <= 2) ? "build" : "game";
+
+    const fullGym = () => {
+      const letter = slots.gymLetter[date] || "A";
+      const list = phase.startsWith("kiran") ? G.GYM.K : phase === "maintenance" ? G.GYM.M : G.GYM[letter];
+      if (level && level.key === "easy") return B("gym", "gym", "Gym · easy version", 30, ["k-flow", ...G.GYM[letter].slice(2, 5)], { dose: "1–2 easy sets each" });
+      const title = phase.startsWith("kiran") ? "Gym · Kiran speed circuit" : phase === "maintenance" ? "Gym · in-season maintenance" : phase === "deload" ? `Gym · session ${letter} (deload)` : `Gym · session ${letter}`;
+      return B("gym", "gym", title, phase === "maintenance" ? 40 : phase === "deload" ? 40 : 60, list,
+        { dose: dose(phase, w), phaseLabel: G.GYM_PHASES[phase].label, progression: !["deload", "off", "restart"].includes(phase) });
+    };
+    const homeGym = (mins) => {
+      const short = mins < 30 || phase === "maintenance";
+      const list = short ? G.HOME.short : G.HOME[(w + weekday(date)) % 2 ? "B" : "A"];
+      const total = list.reduce((a, id) => a + byId[id].mins, 0);
+      return B("home", "home", short ? "Home session · 15-minute version" : "Home session · slam ball + bands", total, list,
+        { dose: phase === "deload" ? G.GYM_PHASES.deload.dose : "Power at max intent with full rest; band sets stop with 2–3 reps left" });
+    };
+    const golf = (area, mins, sfx, title) => B(area === "putting" ? "putt" : area, area, title || NAMES[area], weightMins(lv, area, mins),
+      pick([area], weightMins(lv, area, mins), areaStage(lv, area, defStage), seed + sfx, WHERE[area]));
+
+    // Year-end break: no golf.
+    if (b === 9) {
+      blocks.push(B("mob", "mobility", "Mobility", 10, ["k-mob10"]));
+      if (gym === "full" && type !== "rest") blocks.push(B("gym", "gym", "Light gym (optional)", 30, G.GYM.M.slice(2), { dose: G.GYM_PHASES.off.dose }));
+      return finish({ ...base, title: "Year-end break · no golf", blocks });
+    }
+
+    // Testing + deload week.
+    if (isTestWeek(w)) {
+      const tests = slots.tests[date] || [];
+      if (type !== "rest" && gym !== "home") blocks.push(B("mob", "mobility", "Mobility primer", 10, ["k-mob10"]));
+      if (tests.length) blocks.push(B("tests", "test", "Tests", tests.reduce((a, t) => a + byId[t].mins, 0), tests));
+      if (gym === "full") blocks.push(fullGym());
+      if (gym === "home") blocks.push(homeGym(DAY_TYPES.work.mins));
+      if (!blocks.length || (type === "rest")) blocks.push(B("mind", "mental", "Breathing", 5, ["breath"]));
+      return finish({ ...base, title: tests.length ? "Testing week · tests" : type === "rest" ? "Testing week · rest" : "Testing week · deload", blocks });
+    }
+
+    const speedDay = slots.speed[date] && (!level || level.key === "go");
+    let title;
+    if (type === "rest") {
+      title = "Rest day";
+      blocks.push(B("mob", "mobility", "Hip flow", 10, ["k-flow"]), B("mind", "mental", "Breathing", 5, ["breath"]));
+    } else if (type === "work") {
+      title = gym === "home" ? "Work day · home session" : "Work day · short session";
+      if (gym === "home") blocks.push(homeGym(DAY_TYPES.work.mins));
+      else for (const a of slots.workFocus[date] || ["putting", "short"]) blocks.push(golf(a, 20, a, a === "strike" ? "Strike" : null));
+    } else if (type === "short") {
+      title = "Short day off";
+      blocks.push(B("mob", "mobility", "Mobility primer", 10, ["k-mob10"]));
+      if (gym === "full") { blocks.push(fullGym()); blocks.push(golf("putting", 20, "p")); }
+      else {
+        if (speedDay) blocks.push(B("speed", "speed", "Speed", 13, ["jump-prime", "speed-sticks"]));
+        blocks.push(golf("strike", 25, "s", "Strike"));
+        blocks.push(golf("putting", 25, "p"));
+        blocks.push(golf("short", 20, "c"));
+      }
+    } else {
+      const qual = slots.qualifier === date;
+      title = qual ? "Day off · qualifier" : "Day off · full session";
+      blocks.push(B("mob", "mobility", "Mobility primer", 10, ["k-mob10"]));
+      if (qual && BL.primer) blocks.push(B("primer", "speed", "Pre-round primer", 15, ["primer"]));
+      else if (speedDay) blocks.push(B("speed", "speed", "Speed", 13, ["jump-prime", "speed-sticks"]));
+      if (qual) {
+        blocks.push(B("warm", "mental", "Pre-round warm-up", 30, ["warmup"]));
+        blocks.push(B("round", "course", "9-hole qualifier", 120, ["nine-qual", "decade", "reset"]));
+        blocks.push(golf("putting", 20, "p"));
+        blocks.push(golf("short", 20, "c"));
+        blocks.push(B("reflect", "mental", "Reflection", 5, ["reflect"]));
+      } else {
+        const ball = BL.ball[(wib + weekday(date)) % BL.ball.length];
+        const first = BL.weakest ? weakestArea(lv) : "strike";
+        blocks.push(golf(first, 45, "s", first === "strike" ? "Strike + low point" : `${NAMES[first]} · weakest area`));
+        if (ball !== first) blocks.push(golf(ball, 30, "b"));
+        if (first !== "putting") blocks.push(golf("putting", 40, "p"));
+        if (first !== "short") blocks.push(golf("short", 35, "c"));
+        blocks.push(B("mental", "mental", `Mental · ${BL.skill}`, 15, [...BL.mental, "reset"].filter((x, i, a) => a.indexOf(x) === i).slice(0, 3)));
+      }
+      if (gym === "full") blocks.push(fullGym());
+    }
+    return finish({ ...base, title, blocks });
+  }
+
+  function finish(sess) {
+    if (sess.level && sess.level.key === "easy") {
+      sess.blocks = sess.blocks.filter(b => b.area !== "speed").map(b =>
+        ["strike", "putting", "short", "wedges", "irons", "long"].includes(b.area) ? { ...b, mins: Math.round(b.mins * 0.7) } : b);
+    }
+    sess.mins = sess.blocks.reduce((a, b) => a + b.mins, 0);
+    return sess;
+  }
+
+  // Areas trained in a programme week (D1 rule: every core area at least 3 times).
+  function coverage(s, date) {
+    s = normState(s);
+    const start = weekStart(s, date);
+    const out = {};
+    for (let i = 0; i < 7; i++) for (const b of session(s, addDays(start, i)).blocks) {
+      const a = b.area === "home" || b.area === "gym" ? "gym" : b.area;
+      out[a] = (out[a] || 0) + 1;
+    }
+    return out;
+  }
+
+  // ---------- logging helpers ----------
+  const logKey = (date, drill) => `${date}|${drill}`;
+  const blockKey = (date, block) => `${date}|${block}`;
+  function blockStatus(s, date, blk) {
+    const rec = s.blocks[blockKey(date, blk.id)];
+    if (rec && rec.status) return rec.status;
+    const done = blk.drills.filter(d => s.logs[logKey(date, d)] && s.logs[logKey(date, d)].done).length;
+    if (!done) return null;
+    return done >= blk.drills.length ? "done" : "partial";
+  }
+  function dayStatus(s, date) {
+    const sess = session(s, date);
+    if (sess.preStart || !sess.blocks.length) return null;
+    const st = sess.blocks.map(b => blockStatus(s, date, b));
+    if (st.every(x => x === "done")) return "done";
+    if (st.some(x => x === "done" || x === "partial")) return "partial";
+    if (st.some(x => x === "missed")) return "missed";
+    return null;
+  }
+  // Missed key work from the last 3 days that still needs doing (wrecked/sore ease off instead).
+  function carryOvers(s, today) {
+    s = normState(s);
+    const out = [];
+    for (let i = 1; i <= 3; i++) {
+      const d = addDays(today, -i);
+      const sess = session(s, d);
+      for (const b of sess.blocks) {
+        const rec = s.blocks[blockKey(d, b.id)];
+        if (rec && (rec.status === "missed" || rec.status === "partial") && CARRY.has(rec.reason) && !rec.madeUp
+          && !["mobility", "mental", "test"].includes(b.area)) out.push({ date: d, block: b, reason: rec.reason });
+      }
+    }
+    return out;
+  }
+  function history(s, drillId) {
+    return Object.entries(s.logs)
+      .filter(([k, v]) => k.endsWith("|" + drillId) && v && v.score !== "" && v.score != null)
+      .map(([k, v]) => ({ date: k.split("|")[0], score: Number(v.score) }))
+      .filter(x => !Number.isNaN(x.score))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function completion(s, today, days = 28) {
+    let planned = 0, done = 0;
+    for (let i = 1; i <= days; i++) {
+      const d = addDays(today, -i);
+      const sess = session(s, d);
+      if (sess.preStart) continue;
+      for (const b of sess.blocks) { planned++; const st = blockStatus(s, d, b); if (st === "done") done++; else if (st === "partial") done += 0.5; }
+    }
+    return planned ? Math.round((done / planned) * 100) : null;
+  }
+
+  const api = {
+    iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
+    blankState, normState, mergeStates, fingerprint,
+    progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
+    readiness, readinessLevel, session, coverage, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.GBPlan = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

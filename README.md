@@ -1,0 +1,114 @@
+# Golf Buddy
+
+A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
+
+## v0.2.0 — Full-year programme
+
+- **The year**: baseline week, then eight 6-week blocks (Rebuild, Distance control, Speed + long game, Shapes + strategy, Scoring, Competition, Weakest area, Review + reset). Week 6 of every block is a testing + deload week. 3 weeks off golf at year end, then it repeats
+- **Levels**: four levels per area with pass marks (tour/scratch-based where possible). Your level decides how each area is practised (build → transfer → pressure → maintain) and how much time it gets. One pass moves you up; you only drop after failing twice running
+- **Testing weeks**: all tests spread over the week automatically, gym deloaded (same sessions, half the sets)
+- **Gym**: RIR targets that step 3 → 2 → 1 through each block, double progression, Kiran Mistry's 6-week speed block in Block 3, in-season maintenance plus a pre-round primer before qualifiers
+- **Mental**: a new skill each block (routines, breathing + quiet eye, imagery, course management, pressure training, competition routines)
+- **Recovery**: new *Night shift / after nights* day type (sleep first, mobility only), two easy check-ins in a row make the next day light automatically, off-season 2-rest-day reminder
+- **Profile**: Your levels and Your year cards
+- New drills and tests: quiet eye putting, imagery reps, 21 Around the World, bunker ladder, pre-round primer, strike / bunker / fairway / nine windows / pressure / qualifier tests
+
+## v0.1.0 — Phase 1
+
+- **Baseline week**: day-by-day tests for speed, jump, slam ball throws, putting, up-and-downs, wedge combine, carry yardages for every club, Kiran Mistry's mobility check and V-Force, and a baseline round
+- **Block 1 · Rebuild**: strike and low-point first, putting rebuild, short game, wedges, long game, routines, with blocked practice early and scored games later
+- **Gym**: 2–3 week restart, then 6-week muscle → strength → power blocks. Full gym A/B sessions on days off, slam ball + band home sessions (A/B) on work days, built around Kiran Mistry's method
+- **Today tab**: morning check-in (sleep, soreness, energy) that dials the day back when scores are low, the day's session in blocks, tick drills, log scores, mark anything not done with a reason. Work/plans/weather/skipped carries over; wrecked/sore eases off
+- **Week tab**: the programme week, day status, and D1 coverage (strike, putting, short game and gym 3+ times a week). Tap a day to open it
+- **Library**: every drill with its how-to, score and source (Luke Donald, Tiger, Scheffler, Straka, Adam Young, MacKenzie, Kiran Mistry, research papers)
+- **Profile**: start date, usual week pattern, starting profile and goals, equipment (slam ball, bands, carry yardages), back up / restore
+- **Login + sync**: same end-to-end encrypted system as Task Buddy. Invite-only via `ALLOWED_EMAILS`
+
+Stack: Python Flask serving plain HTML/CSS/JS, no build step. Runs locally on port **5007**.
+
+## Run it on your PC (fish)
+
+```fish
+cd ~/websites
+mv ~/Downloads/golf-buddy-v0.1.0.zip ~/websites/
+unzip -o golf-buddy-v0.1.0.zip
+cd golf-buddy
+python3 -m venv .venv
+source .venv/bin/activate.fish
+pip install -r requirements-dev.txt
+pytest -q
+python app.py
+```
+
+Open http://127.0.0.1:5007
+
+## Go live: GitHub + Neon + Render
+
+### 1. GitHub
+Create a new **private** repo called `golf-buddy` in IrishMentalHealthHub (no README), then:
+
+```fish
+cd ~/websites/golf-buddy
+git init
+git add .
+git commit -m "Golf Buddy v0.1.0"
+git branch -M main
+git remote add origin https://github.com/IrishMentalHealthHub/golf-buddy.git
+git push -u origin main
+```
+
+### 2. Neon — make the database
+Neon console → your existing project → **Databases** → **New database** → `golf_buddy` → **Connect** → copy the connection string.
+
+### 3. Render — new web service
+Render → **New** → **Blueprint** → pick the `golf-buddy` repo (it reads `render.yaml`). Then in **Environment** set:
+
+| Key | Value |
+|---|---|
+| `DATABASE_URL` | the Neon connection string |
+| `ALLOWED_EMAILS` | your email |
+| `SECRET_KEY` | generated automatically (or paste one) |
+
+Make your own secret key if needed:
+```fish
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+### 4. On your phone
+Open the live link → Profile isn't needed yet: the Today tab walks you through the start date and your usual week. Then **Share → Add to Home Screen**. Sign in (top right) → **Create account** to sync with your PC.
+
+## Updating from a previous version (fish)
+
+```fish
+cd ~/websites
+mv ~/Downloads/golf-buddy-v0.2.0.zip ~/websites/
+unzip -o golf-buddy-v0.2.0.zip
+cd golf-buddy
+source .venv/bin/activate.fish
+pytest -q
+git add .
+git commit -m "Golf Buddy v0.2.0: full-year programme"
+git push
+```
+
+## Updating later
+
+```fish
+cd ~/websites/golf-buddy
+git add .
+git commit -m "Golf Buddy v0.x.x"
+git push
+```
+
+Bump `__version__` in `app.py` and `VERSION` in `static/sw.js` with each release so phones pick up the new files.
+
+## Tests
+
+`pytest -q` runs the API tests (signup, login, lockout, encrypted sync, conflicts), page tests, and the programme logic tests in Node (baseline week, gym phases, D1 coverage on different week patterns, check-in, carry-overs, sync merge).
+
+## Roadmap
+
+- **Phase 2**: read shifts from Roster Buddy; smart re-planning of missed work across the week; weather check
+- **Phase 3**: testing days every few weeks, Stats tab with tour vs scratch benchmark lines, weekly review
+- **Phase 4**: season blocks, add a tournament, build and taper into it
+- **Phase 5**: hole-by-hole round logging, Mental tab, swing video uploads

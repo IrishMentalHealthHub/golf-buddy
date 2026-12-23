@@ -1,0 +1,571 @@
+/* Golf Buddy — app screens. Data lives on the device (localStorage) and, if you log in,
+ * syncs end-to-end encrypted (same system as Task Buddy). */
+(function () {
+  "use strict";
+  const G = window.GBData, P = window.GBPlan, Sync = window.GBSync;
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const todayISO = () => P.iso(new Date());
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const fmt = (iso, opts) => P.parse(iso).toLocaleDateString("en-IE", opts || { weekday: "long", day: "numeric", month: "long" });
+  const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  // ======================= state =======================
+  const KEY = "golfbuddy.state";
+  function loadState() { try { return P.normState(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return P.blankState(); } }
+  let S = loadState();
+  const now = (prev) => Math.max(Date.now(), ((prev && prev.t) || 0) + 1);
+  function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("Couldn't save on this device. Storage may be full."); } }
+  function commit() { saveLocal(); render(); markDirty(); }
+  function setProfile(fn) { fn(S.profile); S.profile.t = now(S.profile); commit(); }
+  window.addEventListener("storage", e => { if (e.key === KEY) { S = loadState(); render(); } });
+
+  // ======================= UI state =======================
+  let view = "today", selDate = todayISO(), weekOffset = 0, libArea = "all", libQuery = "";
+  let missCtx = null, typeDate = null;
+
+  function toast(msg) {
+    const t = $("#toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.tm); toast.tm = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+  function openSheet(id) { $("#" + id).hidden = false; document.body.style.overflow = "hidden"; }
+  function closeSheet(id) { $("#" + id).hidden = true; if ($$(".scrim:not([hidden])").length === 0) document.body.style.overflow = ""; }
+  $$("[data-close]").forEach(b => b.onclick = () => closeSheet(b.dataset.close));
+  $$(".scrim").forEach(sc => sc.addEventListener("click", e => { if (e.target === sc) closeSheet(sc.id); }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") $$(".scrim:not([hidden])").forEach(sc => closeSheet(sc.id)); });
+
+  function show(v) {
+    view = v;
+    $$(".view").forEach(x => x.hidden = x.id !== "view-" + v);
+    $$("#tabbar button").forEach(b => b.toggleAttribute("aria-current", b.dataset.view === v));
+    window.scrollTo(0, 0);
+    render();
+  }
+  $$("#tabbar button").forEach(btn => btn.onclick = () => { if (btn.dataset.view === "today") selDate = todayISO(); show(btn.dataset.view); });
+
+  function render() {
+    if (view === "today") renderToday();
+    else if (view === "week") renderWeek();
+    else if (view === "library") renderLibrary();
+    else if (view === "profile") renderProfile();
+  }
+
+  // ======================= Today =======================
+  function renderToday() {
+    const el = $("#view-today");
+    const isToday = selDate === todayISO();
+    if (!S.profile.start) { el.innerHTML = onboardingHTML(); bindOnboarding(); return; }
+    const sess = P.session(S, selDate);
+    const typeInfo = P.DAY_TYPES[sess.type];
+    const head = `
+      <div class="day-head">
+        <div class="eyebrow">${esc(sess.preStart ? "Before your start date" : sess.block)}</div>
+        <h2 id="todayTitle">${esc(isToday ? "Today" : fmt(selDate, { weekday: "long" }))} · ${esc(sess.preStart ? "No session" : sess.title)}</h2>
+        <div class="day-nav">
+          <button type="button" class="type-btn" data-act="type">${esc(typeInfo.label)} ▾</button>
+          ${sess.preStart ? "" : `<span class="tag">${sess.mins} min</span>`}
+          ${sess.phase && sess.phase !== "baseline" ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label)}</span>` : ""}
+          ${isToday ? "" : `<button type="button" class="back-today" data-act="today">${esc(fmt(selDate, { day: "numeric", month: "short" }))} · back to today</button>`}
+        </div>
+      </div>`;
+    if (sess.preStart) {
+      el.innerHTML = head + `<div class="card"><h3>Your programme starts ${esc(fmt(S.profile.start))}</h3><p>Week one is the baseline week: tests for speed, putting, short game, wedges, mobility and a round. Change the start date in Profile.</p></div>`;
+      return;
+    }
+    const c = S.checkins[selDate];
+    const lvl = P.readinessLevel(P.readiness(c));
+    const val = k => (c && c[k] != null) ? c[k] : (k === "soreness" ? 3 : 7);
+    const checkin = `
+      <div class="card checkin">
+        <div class="spread"><h3>Morning check-in</h3>${c ? '<span class="tag green">Saved</span>' : ""}</div>
+        <div class="sliders">
+          ${[["sleep", "Sleep"], ["soreness", "Soreness"], ["energy", "Energy"]].map(([k, l]) => `
+            <div class="slider"><label for="ci-${k}">${l} <b id="civ-${k}">${val(k)}/10</b></label>
+            <input type="range" id="ci-${k}" min="0" max="10" step="1" value="${val(k)}" data-ci="${k}"></div>`).join("")}
+        </div>
+        ${sess.level && sess.level.auto ? `<div class="level" data-k="easy"><b>${esc(sess.level.label)}</b>${esc(sess.level.note)}</div>` : ""}
+        ${lvl && !(sess.level && sess.level.auto) ? `<div class="level" data-k="${lvl.key}"><b>${esc(lvl.label)} · ${P.readiness(c)}/10</b>${esc(lvl.note)}</div>`
+        : c ? "" : `<button type="button" class="primary wide" data-act="checkin">Save check-in</button>`}
+      </div>`;
+    const carry = isToday ? P.carryOvers(S, selDate) : [];
+    const carryHTML = carry.length ? `
+      <div class="card carry"><h3>Carried over</h3><p>Key work missed recently. Fit it in today if you can.</p>
+      <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b> · ${esc(fmt(x.date, { weekday: "short" }))} (${esc(P.REASONS[x.reason])})
+        <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
+    const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
+    const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
+    el.innerHTML = head + checkin + carryHTML + blocks + footer;
+  }
+
+  function blockHTML(blk) {
+    const st = P.blockStatus(S, selDate, blk);
+    const rec = S.blocks[P.blockKey(selDate, blk.id)];
+    const stTag = st ? `<span class="status ${st}">${{ done: "Done", partial: "Partly done", missed: "Missed" }[st]}${rec && rec.reason ? " · " + esc(P.REASONS[rec.reason]) : ""}</span>` : "";
+    const drills = blk.drills.map(id => {
+      const d = P.byId[id]; if (!d) return "";
+      const lg = S.logs[P.logKey(selDate, id)] || {};
+      return `<li class="drill" data-done="${!!lg.done}">
+        <button type="button" class="check" aria-pressed="${!!lg.done}" aria-label="Done: ${esc(d.name)}" data-act="tick" data-drill="${id}" data-block="${esc(blk.id)}">${TICK}</button>
+        <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? " · " + esc(d.score) : ""}</span></button>
+        ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
+      </li>`;
+    }).join("");
+    return `<article class="block" data-st="${st || ""}">
+      <div class="block-head">
+        <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
+        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}</div>
+        ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
+        ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
+        ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
+      </div>
+      <ul class="drills">${drills}</ul>
+      <div class="block-acts">
+        <button type="button" class="ghost" data-act="blockdone" data-block="${esc(blk.id)}">${st === "done" ? "Undo" : "All done"}</button>
+        <button type="button" class="ghost" data-act="miss" data-block="${esc(blk.id)}">Didn't finish</button>
+      </div>
+    </article>`;
+  }
+
+  function levelTag(area) {
+    const l = P.areaLevel(P.levels(S), area);
+    if (l == null) return "";
+    const how = l < 2 ? "build" : l < 3 ? "transfer" : l < 4 ? "pressure" : "maintain";
+    return `<span class="tag green">Level ${l} · ${how}</span>`;
+  }
+  function findBlock(date, id) { return P.session(S, date).blocks.find(x => x.id === id); }
+
+  $("#view-today").addEventListener("click", e => {
+    const t = e.target.closest("[data-act]"); if (!t) return;
+    const act = t.dataset.act;
+    if (act === "type") return openType(selDate);
+    if (act === "today") { selDate = todayISO(); return render(); }
+    if (act === "drill") return openDrill(t.dataset.drill);
+    if (act === "checkin") return saveCheckin();
+    if (act === "tick") {
+      const k = P.logKey(selDate, t.dataset.drill), prev = S.logs[k] || {};
+      S.logs[k] = { ...prev, done: !prev.done, t: now(prev) };
+      const blk = findBlock(selDate, t.dataset.block);
+      if (blk && P.blockStatus(S, selDate, blk) === "done" && !prev.done) toast(`${blk.title} done.`);
+      return commit();
+    }
+    if (act === "blockdone") {
+      const blk = findBlock(selDate, t.dataset.block); if (!blk) return;
+      const bk = P.blockKey(selDate, blk.id), prev = S.blocks[bk];
+      const undo = P.blockStatus(S, selDate, blk) === "done";
+      S.blocks[bk] = { status: undo ? null : "done", reason: null, t: now(prev) };
+      for (const id of blk.drills) { const k = P.logKey(selDate, id), p = S.logs[k] || {}; S.logs[k] = { ...p, done: !undo, t: now(p) }; }
+      return commit();
+    }
+    if (act === "miss") return openMiss(selDate, t.dataset.block);
+    if (act === "madeup") {
+      const bk = P.blockKey(t.dataset.date, t.dataset.block), prev = S.blocks[bk] || {};
+      S.blocks[bk] = { ...prev, madeUp: true, t: now(prev) };
+      toast("Nice. Marked as made up.");
+      return commit();
+    }
+  });
+  $("#view-today").addEventListener("input", e => {
+    const ci = e.target.dataset.ci;
+    if (ci) { $("#civ-" + ci).textContent = e.target.value + "/10"; if (S.checkins[selDate]) saveCheckin(true); }
+  });
+  $("#view-today").addEventListener("change", e => {
+    const id = e.target.dataset.score; if (!id) return;
+    const k = P.logKey(selDate, id), prev = S.logs[k] || {};
+    const v = e.target.value.trim();
+    S.logs[k] = { ...prev, score: v, done: v !== "" ? true : !!prev.done, t: now(prev) };
+    commit();
+  });
+  function saveCheckin(quiet) {
+    const prev = S.checkins[selDate];
+    S.checkins[selDate] = { sleep: +$("#ci-sleep").value, soreness: +$("#ci-soreness").value, energy: +$("#ci-energy").value, t: now(prev) };
+    if (quiet) { saveLocal(); markDirty(); clearTimeout(saveCheckin.tm); saveCheckin.tm = setTimeout(render, 500); return; }
+    commit();
+  }
+
+  // ---- onboarding ----
+  function onboardingHTML() {
+    const t = todayISO();
+    return `<div class="day-head"><div class="eyebrow">Golf Buddy · D1 + tour pro programme</div><h2 id="todayTitle">Let's set up your programme</h2></div>
+      <div class="card"><h3>How it works</h3>
+        <p>The coach sets the plan. Every day you get a set session built around your day: gym, range, short game, putting, mental. You attack it, tick it off, and anything you miss gets a reason so the plan can react.</p>
+        <p>Week one is a <b>baseline week</b> of tests. Then Block 1 rebuilds strike and putting while the gym restarts gently.</p></div>
+      <div class="card"><h3>1 · Start date</h3>
+        <div class="field"><label for="obStart">Programme starts</label><input type="date" id="obStart" value="${t}"></div></div>
+      <div class="card"><h3>2 · Your usual week</h3>
+        <p>Until Roster Buddy is linked (next update), pick what a normal week looks like. You can change any single day later.</p>
+        ${patternHTML("ob")}</div>
+      <button type="button" class="primary wide" id="obGo">Start my programme</button>`;
+  }
+  function patternHTML(prefix) {
+    return `<div class="week-pattern">${DAYS.map((d, i) => `<div><label for="${prefix}-wd${i}">${d}</label>
+      <select id="${prefix}-wd${i}" data-wd="${i}">${P.TYPE_ORDER.map(t => `<option value="${t}"${S.profile.week[i] === t ? " selected" : ""}>${P.DAY_TYPES[t].short}</option>`).join("")}</select></div>`).join("")}</div>`;
+  }
+  function bindOnboarding() {
+    $("#obGo").onclick = () => {
+      const start = $("#obStart").value || todayISO();
+      setProfile(p => { p.start = start; p.week = DAYS.map((_, i) => $("#ob-wd" + i).value); });
+      selDate = todayISO();
+      const t = todayISO();
+      toast(start > t ? `Set. Your baseline week starts ${fmt(start, { weekday: "long", day: "numeric", month: "short" })}.`
+        : start === t ? "You're in. Baseline week starts today." : `You're in: ${P.blockName(P.weekIndex(S, t)).toLowerCase()}.`);
+    };
+  }
+
+  // ======================= Week =======================
+  function renderWeek() {
+    const el = $("#view-week");
+    if (!S.profile.start) { el.innerHTML = `<h2 class="view-title">Week</h2><div class="card"><p>Set up your programme on the Today tab first.</p></div>`; return; }
+    const base = P.progDay(S, todayISO()) >= 0 ? P.weekStart(S, todayISO()) : S.profile.start;
+    const start = P.addDays(base, weekOffset * 7);
+    const w = P.weekIndex(S, start);
+    const rows = [...Array(7)].map((_, i) => {
+      const d = P.addDays(start, i), sess = P.session(S, d), st = P.dayStatus(S, d);
+      const misses = sess.blocks.filter(bk => (S.blocks[P.blockKey(d, bk.id)] || {}).status === "missed").length;
+      return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
+        <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
+        <div class="day-info"><b>${esc(sess.preStart ? "Before start" : sess.title)}</b>
+          <span>${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : ` · ${sess.mins} min · ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? ` · ${misses} missed` : ""}</span></div>
+        <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
+      </button>`;
+    }).join("");
+    let cover = "";
+    const bNo = P.blockOf(w), testWk = P.isTestWeek(w);
+    if (testWk) cover = `<div class="card"><h3>Testing + deload week</h3><p>Tests are spread over the week and the gym is lighter: same sessions, half the sets. Your results set your levels for the next block.</p></div>`;
+    else if (bNo === 9) cover = `<div class="card"><h3>Year-end break</h3><p>Three weeks with no golf. Light gym or rest only.</p></div>`;
+    const restDays = [...Array(7)].filter((_, i) => ["rest", "night"].includes(P.dayType(S, P.addDays(start, i)))).length;
+    const restNote = [1, 2, 8].includes(bNo) && !testWk && restDays < 2 ? `<div class="card carry"><h3>Off-season: 2 rest days</h3><p>Off-season blocks aim for 2 rest days a week, like NCAA off-season rules. This week has ${restDays}. Change a day's type if you can.</p></div>` : "";
+    if (w >= 1 && !testWk && bNo !== 9) {
+      const cv = P.coverage(S, start);
+      const core = ["strike", "putting", "short", "gym"];
+      cover = `<div class="card"><h3>This week's coverage</h3><p>D1 rule: strike, putting, short game and gym each at least 3 times a week.</p>
+        <div class="cover">${core.map(a => `<div data-low="${(cv[a] || 0) < 3}"><span>${esc(G.AREAS[a])}</span><b>${cv[a] || 0}×</b></div>`).join("")}
+        ${Object.keys(cv).filter(a => !core.includes(a)).map(a => `<div><span>${esc(G.AREAS[a] || a)}</span><b>${cv[a]}×</b></div>`).join("")}</div></div>`;
+    }
+    const pct = P.completion(S, todayISO());
+    el.innerHTML = `<h2 class="view-title">Week</h2>
+      <div class="week-nav">
+        <button type="button" data-wk="-1" aria-label="Previous week"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div><b>${esc(P.blockName(w))}</b><span class="small muted">${esc(fmt(start, { day: "numeric", month: "short" }))} – ${esc(fmt(P.addDays(start, 6), { day: "numeric", month: "short" }))}</span></div>
+        <button type="button" data-wk="1" aria-label="Next week"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      ${rows}${cover}${restNote}
+      ${pct != null ? `<div class="card"><h3>Last 4 weeks</h3><p>${pct}% of planned blocks done.</p></div>` : ""}
+      <p class="small muted">Tap a day to open it. Change a day's type there (e.g. a work day becomes a day off).</p>`;
+  }
+  $("#view-week").addEventListener("click", e => {
+    const wk = e.target.closest("[data-wk]");
+    if (wk) { weekOffset += +wk.dataset.wk; return renderWeek(); }
+    const row = e.target.closest(".day-row");
+    if (row) { selDate = row.dataset.date; show("today"); }
+  });
+
+  // ======================= Library =======================
+  function renderLibrary() {
+    const areas = ["all", ...Object.keys(G.AREAS)];
+    $("#libAreas").innerHTML = areas.map(a => `<button type="button" class="chip" data-area="${a}" aria-pressed="${libArea === a}">${a === "all" ? "All" : esc(G.AREAS[a])}</button>`).join("");
+    const q = libQuery.toLowerCase();
+    const list = G.DRILLS.filter(d => (libArea === "all" || d.area === libArea) && (!q || (d.name + " " + (d.how || "") + " " + d.src.label).toLowerCase().includes(q)));
+    const groups = {};
+    list.forEach(d => (groups[d.area] = groups[d.area] || []).push(d));
+    $("#libList").innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([a, ds]) => `<div class="lib-group"><h3>${esc(G.AREAS[a])}</h3>
+      ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min · ${esc(d.src.label)}${d.pillar ? " · " + esc(d.pillar) : ""}</span></button>`).join("")}</div>`).join("")
+      : `<p class="muted">No drills match that.</p>`;
+  }
+  $("#libSearch").addEventListener("input", e => { libQuery = e.target.value; renderLibrary(); });
+  $("#libAreas").addEventListener("click", e => { const c = e.target.closest("[data-area]"); if (c) { libArea = c.dataset.area; renderLibrary(); } });
+  $("#libList").addEventListener("click", e => { const c = e.target.closest("[data-drill]"); if (c) openDrill(c.dataset.drill); });
+
+  function openDrill(id) {
+    const d = P.byId[id]; if (!d) return;
+    $("#drillName").textContent = d.name;
+    const hist = P.history(S, id);
+    $("#drillBody").innerHTML = `
+      <div class="block-meta"><span class="tag">${esc(G.AREAS[d.area])}</span><span class="tag">${d.mins} min</span>${d.pillar ? `<span class="tag gold">Kiran pillar: ${esc(d.pillar)}</span>` : ""}</div>
+      <div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>
+      ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)} · ${d.better === "low" ? "lower is better" : "higher is better"}</p></div>` : ""}
+      ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(" · ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
+      ${hist.length ? `<div class="drill-sec"><h4>Your scores</h4><div class="hist">${hist.slice(-12).map(h => `<span>${esc(fmt(h.date, { day: "numeric", month: "short" }))}: ${esc(h.score)}</span>`).join("")}</div></div>` : ""}
+      <div class="drill-sec"><h4>Source</h4><p><a href="${esc(d.src.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src.label)}</a></p></div>
+      ${d.video ? `<div class="drill-sec"><h4>Video</h4><p><a href="${esc(d.video)}" target="_blank" rel="noopener noreferrer">Watch on Kiran Mistry's YouTube</a></p></div>` : ""}`;
+    openSheet("drillScrim");
+  }
+
+  // ======================= Day type sheet =======================
+  function openType(date) {
+    typeDate = date;
+    const cur = P.dayType(S, date), own = S.dayTypes[date] && S.dayTypes[date].v;
+    $("#typeNote").textContent = `${fmt(date)}. Your pattern says ${P.DAY_TYPES[S.profile.week[P.weekday(date)]].label.toLowerCase()}. The session rebuilds to fit.`;
+    $("#typeOpts").innerHTML = P.TYPE_ORDER.map(t => `<button type="button" class="opt" data-type="${t}" aria-pressed="${cur === t}">
+      <b>${esc(P.DAY_TYPES[t].label)}</b><span>${{ off: "Full college-style day, about 4 hours plus gym", short: "About 90 minutes", work: "One slot: a home session or a short golf session", night: "Sleep first: gentle mobility and breathing only, no hard training", rest: "Mobility and breathing only" }[t]}</span></button>`).join("");
+    $("#typeReset").hidden = !own;
+    openSheet("typeScrim");
+  }
+  $("#typeOpts").addEventListener("click", e => {
+    const o = e.target.closest("[data-type]"); if (!o) return;
+    const prev = S.dayTypes[typeDate];
+    S.dayTypes[typeDate] = { v: o.dataset.type, t: now(prev) };
+    closeSheet("typeScrim"); commit();
+  });
+  $("#typeReset").onclick = () => {
+    const prev = S.dayTypes[typeDate];
+    S.dayTypes[typeDate] = { v: null, t: now(prev) };
+    closeSheet("typeScrim"); commit();
+  };
+
+  // ======================= Missed sheet =======================
+  function openMiss(date, blockId) {
+    const blk = findBlock(date, blockId); if (!blk) return;
+    const rec = S.blocks[P.blockKey(date, blockId)] || {};
+    missCtx = { date, blockId, st: rec.status === "partial" ? "partial" : "missed" };
+    $("#missNote").textContent = `${blk.title}. The reason decides what happens next: work or plans carry the key work forward; wrecked or sore eases off for recovery.`;
+    renderMiss(rec.reason);
+    openSheet("missScrim");
+  }
+  function renderMiss(sel) {
+    $$("#missSeg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.st === missCtx.st)));
+    $("#missOpts").innerHTML = Object.entries(P.REASONS).map(([k, l]) => `<button type="button" class="opt" data-reason="${k}" aria-pressed="${sel === k}">
+      <b>${esc(l)}</b><span>${P.CARRY.has(k) ? "Carries forward to the next days" : "Eases off: no pile-up"}</span></button>`).join("");
+  }
+  $("#missSeg").addEventListener("click", e => { const x = e.target.closest("[data-st]"); if (x) { missCtx.st = x.dataset.st; renderMiss(); } });
+  $("#missOpts").addEventListener("click", e => {
+    const o = e.target.closest("[data-reason]"); if (!o) return;
+    const bk = P.blockKey(missCtx.date, missCtx.blockId), prev = S.blocks[bk];
+    S.blocks[bk] = { status: missCtx.st, reason: o.dataset.reason, madeUp: false, t: now(prev) };
+    closeSheet("missScrim");
+    toast(P.CARRY.has(o.dataset.reason) ? "Logged. It'll show as carried over." : "Logged. Recovery comes first.");
+    commit();
+  });
+
+  // ======================= Profile =======================
+  function renderProfile() {
+    const el = $("#view-profile"), p = S.profile, eq = p.equipment;
+    el.innerHTML = `<h2 class="view-title">Profile</h2>
+      <div class="card"><h3>Programme</h3>
+        <div class="field"><label for="pfStart">Start date (baseline week begins here)</label><input type="date" id="pfStart" value="${esc(p.start || "")}"></div>
+        <p class="small">Usual week (Roster Buddy fills this in from the next update):</p>
+        ${patternHTML("pf")}
+      </div>
+      ${levelsHTML()}
+      ${yearHTML()}
+      <div class="card"><h3>Starting profile</h3><p>What's going wrong now and the first focus for each area.</p>
+        ${p.goals.map(g => `<div class="goal"><b>${esc(g.area)}</b><span>${esc(g.issue)}</span><em>→ ${esc(g.focus)}</em></div>`).join("")}
+        <div class="field"><label for="pfNotes">Goals and notes</label><textarea id="pfNotes" rows="3" maxlength="2000" placeholder="e.g. break 80, add 10 mph, play a comp in March">${esc(p.notes)}</textarea></div>
+      </div>
+      <div class="card"><h3>Equipment</h3>
+        <div class="field"><label for="pfBall">Slam ball weight</label><input id="pfBall" class="inp" maxlength="40" placeholder="Usually printed on the ball, e.g. 6 kg" value="${esc(eq.slamBall)}"></div>
+        <div class="field"><label for="pfBands">Bands</label><input id="pfBands" class="inp" maxlength="120" placeholder="e.g. light, medium, heavy loop bands" value="${esc(eq.bands)}"></div>
+        <p class="small">Carry yardages (filled in during the baseline week's yardage test):</p>
+        <div class="clubs">${G.CLUBS.map(c => `<label>${esc(c)}<input inputmode="numeric" maxlength="4" data-club="${esc(c)}" placeholder="yd" value="${esc(eq.clubs[c] || "")}"></label>`).join("")}</div>
+      </div>
+      <div class="card"><h3>Your data</h3>
+        <p>Saved on this device${acct.email ? " and synced to your account" : ". Sign in (top right) to sync across devices"}.</p>
+        <div class="foot-acts">
+          <button type="button" class="link-btn" id="exportBtn">Back up</button>
+          <button type="button" class="link-btn" id="importBtn">Restore</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <p class="small muted">Golf Buddy v0.2 · Full-year programme. Next: Roster Buddy link and smart re-planning.</p>`;
+    $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
+    $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
+    $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
+    $("#pfBall").onchange = e => setProfile(pp => { pp.equipment.slamBall = e.target.value.trim(); });
+    $("#pfBands").onchange = e => setProfile(pp => { pp.equipment.bands = e.target.value.trim(); });
+    $$("#view-profile [data-club]").forEach(i => i.onchange = () => setProfile(pp => { pp.equipment.clubs[i.dataset.club] = i.value.replace(/[^\d]/g, ""); }));
+    $("#exportBtn").onclick = exportData;
+    $("#importBtn").onclick = () => $("#importFile").click();
+    $("#importFile").onchange = importData;
+  }
+  function levelsHTML() {
+    const lv = P.levels(S);
+    return `<div class="card"><h3>Your levels</h3><p>Set from testing-week results. One pass moves you up; you only drop after failing your level twice running.</p>
+      ${G.LEVELS.map(L => { const x = lv[L.area]; return `<div class="goal"><b>${esc(L.label)} · ${x.level == null ? "not tested yet" : "Level " + x.level}</b>
+        <span>${x.last ? `Last: ${esc(x.last.score)} (${esc(fmt(x.last.date, { day: "numeric", month: "short" }))})` : esc(P.byId[L.test].name)}</span>
+        <em>${x.next == null ? "Top level: maintain" : `Next: ${L.better === "low" ? "≤" : "≥"}${x.next} on ${esc(P.byId[L.test].name)}`}</em></div>`; }).join("")}</div>`;
+  }
+  function yearHTML() {
+    if (!S.profile.start) return "";
+    const w = Math.max(0, P.weekIndex(S, todayISO())), cur = P.blockOf(w);
+    return `<div class="card"><h3>Your year</h3><p>Baseline week, then eight 6-week blocks (week 6 is testing + deload), then 3 weeks off golf.</p>
+      ${Object.entries(G.BLOCKS).map(([n, B]) => `<div class="goal"><b>${+n === cur ? "▶ " : ""}Block ${n} · ${esc(B.name)}</b><span>${esc(B.season)} · Gym: ${esc(G.GYM_PHASES[B.gym[0]].label)} → ${esc(G.GYM_PHASES[B.gym[4]].label)}</span><em>Mental: ${esc(B.skill)}</em></div>`).join("")}</div>`;
+  }
+  function exportData() {
+    const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `golf-buddy-backup-${todayISO()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast("Back-up saved to your downloads.");
+  }
+  function importData(e) {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!data || !data.profile) throw new Error();
+        S = P.mergeStates(S, data); commit(); toast("Restored and merged with what's here.");
+      } catch { toast("That file isn't a Golf Buddy back-up."); }
+    };
+    r.readAsText(f);
+    e.target.value = "";
+  }
+
+  // ======================= account & sync =======================
+  const SYNC_KEY = "golfbuddy.sync";
+  let acct = { email: null, version: 0, dirty: false, lastSync: 0, lastEmail: null };
+  try { acct = { ...acct, ...JSON.parse(localStorage.getItem(SYNC_KEY) || "{}") }; } catch {}
+  const saveAcct = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(acct)); } catch {} };
+  let encKey = null, syncing = false, again = false, syncTimer = 0, editSeq = 0, syncState = "local";
+
+  function markDirty() {
+    editSeq++;
+    if (!acct.email) return;
+    acct.dirty = true; saveAcct();
+    if (encKey) { setSync("pending"); clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1200); }
+  }
+  function ago(ms) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(ms).toLocaleDateString("en-IE", { day: "numeric", month: "short" });
+  }
+  function setSync(st) {
+    syncState = st;
+    const label = { local: "Sign in", synced: "Synced", pending: "Saving", syncing: "Syncing", offline: "Offline", locked: "Log in", error: "Sync issue" }[st];
+    $("#acctBtn").dataset.state = st;
+    $("#acctTxt").textContent = label;
+    $("#acctBtn").setAttribute("aria-label", acct.email ? `Account: ${label}` : "Sign in to sync");
+    if (!$("#acctScrim").hidden) renderAcct();
+  }
+  function syncLine() {
+    return {
+      synced: `Synced ${acct.lastSync ? ago(acct.lastSync) : "just now"}.`,
+      pending: "Saving your latest changes…",
+      syncing: "Syncing…",
+      offline: "You're offline. Changes are saved here and will sync when you're back online.",
+      locked: "Log in again to keep syncing on this device.",
+      error: "Couldn't sync just now. Your logs are safe here. Tap Sync now to try again.",
+    }[syncState] || "";
+  }
+  async function syncNow() {
+    if (!acct.email || !encKey) return;
+    if (syncing) { again = true; return; }
+    syncing = true; setSync("syncing");
+    try {
+      let done = false;
+      for (let attempt = 0; attempt < 5 && !done; attempt++) {
+        const r = await Sync.api("/api/vault");
+        if (r.status === 401) { return sessionEnded(); }
+        if (!r.ok) throw Object.assign(new Error(r.data.error), { offline: r.status === 0 });
+        if (r.data.version !== acct.version) {
+          if (r.data.ciphertext) {
+            const remote = P.normState(await Sync.decrypt(r.data, encKey));
+            const merged = P.mergeStates(S, remote);
+            if (P.fingerprint(merged) !== P.fingerprint(S)) { S = merged; saveLocal(); render(); }
+            if (P.fingerprint(merged) !== P.fingerprint(remote)) acct.dirty = true;
+          } else acct.dirty = true;
+          acct.version = r.data.version; saveAcct();
+        }
+        if (!acct.dirty) { done = true; break; }
+        const seq = editSeq;
+        const blob = await Sync.encrypt(S, encKey);
+        const w = await Sync.api("/api/vault", "PUT", { base_version: acct.version, ...blob });
+        if (w.status === 409) continue;
+        if (w.status === 401) { return sessionEnded(); }
+        if (!w.ok) throw Object.assign(new Error(w.data.error), { offline: w.status === 0 });
+        acct.version = w.data.version;
+        acct.dirty = editSeq !== seq;
+        saveAcct();
+        if (!acct.dirty) done = true;
+      }
+      acct.lastSync = Date.now(); saveAcct();
+      setSync(acct.dirty ? "pending" : "synced");
+      if (acct.dirty) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
+    } catch (e) {
+      setSync(e && e.offline ? "offline" : "error");
+      if (e && e.name === "OperationError") toast("Couldn't unlock your synced data. Log out and back in on this device.");
+    } finally {
+      syncing = false;
+      if (again) { again = false; syncNow(); }
+    }
+  }
+  function sessionEnded() { encKey = null; Sync.forgetKey(); setSync("locked"); }
+
+  let authMode = "login", logoutArmed = false;
+  function renderAcct() {
+    const inNow = !!(acct.email && encKey);
+    $("#acctOut").hidden = inNow; $("#acctIn").hidden = !inNow;
+    $("#acctTitle").textContent = inNow ? "Your account" : "Sync across devices";
+    if (inNow) {
+      $("#acctEmail").textContent = acct.email;
+      $("#acctState").textContent = syncLine();
+      $("#logoutBtn").textContent = logoutArmed ? "Log out anyway" : "Log out";
+      $("#logoutNote").hidden = !logoutArmed;
+    } else {
+      $$("#authSeg button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.mode === authMode)));
+      const su = authMode === "signup";
+      $("#pw2Field").hidden = !su; $("#pwWarn").hidden = !su;
+      $("#authPw").autocomplete = su ? "new-password" : "current-password";
+      $("#authGo").textContent = su ? "Create account" : "Log in";
+      $("#lockedNote").hidden = !(acct.email && !encKey);
+      if (acct.email && !$("#authEmail").value) $("#authEmail").value = acct.email;
+    }
+  }
+  $("#acctBtn").onclick = () => { logoutArmed = false; $("#authErr").hidden = true; renderAcct(); openSheet("acctScrim"); };
+  $$("#authSeg button").forEach(x => x.onclick = () => { authMode = x.dataset.mode; $("#authErr").hidden = true; renderAcct(); });
+  $("#authForm").onsubmit = async e => {
+    e.preventDefault();
+    const email = $("#authEmail").value.trim().toLowerCase(), pw = $("#authPw").value, su = authMode === "signup";
+    const err = m => { $("#authErr").textContent = m; $("#authErr").hidden = false; };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Enter a valid email address.");
+    if (su && pw.length < 10) return err("Use at least 10 characters for your password.");
+    if (su && pw !== $("#authPw2").value) return err("The two passwords don't match.");
+    if (!pw) return err("Enter your password.");
+    const go = $("#authGo"), label = go.textContent;
+    go.disabled = true; go.textContent = "Unlocking…"; $("#authErr").hidden = true;
+    try {
+      const res = su ? await Sync.signup(email, pw) : await Sync.login(email, pw);
+      if (acct.lastEmail && acct.lastEmail !== res.email) { S = P.blankState(); saveLocal(); }
+      encKey = res.key;
+      acct = { email: res.email, version: 0, dirty: true, lastSync: 0, lastEmail: res.email };
+      saveAcct();
+      $("#authPw").value = ""; $("#authPw2").value = "";
+      closeSheet("acctScrim");
+      toast(su ? "Account created. Your programme is syncing." : "Logged in. Syncing…");
+      render();
+      await syncNow();
+    } catch (ex) {
+      err(ex.message || "Something went wrong. Try again.");
+    } finally {
+      go.disabled = false; go.textContent = label;
+    }
+  };
+  $("#syncNowBtn").onclick = () => syncNow();
+  $("#logoutBtn").onclick = async () => {
+    if (acct.dirty && !logoutArmed) { await syncNow(); if (acct.dirty) { logoutArmed = true; renderAcct(); return; } }
+    await Sync.logout();
+    encKey = null;
+    acct = { email: null, version: 0, dirty: false, lastSync: 0, lastEmail: acct.lastEmail };
+    saveAcct();
+    S = P.blankState(); saveLocal();
+    closeSheet("acctScrim"); setSync("local"); render();
+    toast("Logged out. Your programme is safe in your account.");
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+  window.addEventListener("online", () => syncNow());
+  window.addEventListener("focus", () => syncNow());
+  setInterval(() => { if (document.visibilityState === "visible") syncNow(); }, 45000);
+  async function startSync() {
+    if (!acct.email) return setSync("local");
+    encKey = await Sync.loadKey();
+    if (!encKey) return setSync("locked");
+    setSync(acct.dirty ? "pending" : "synced");
+    syncNow();
+  }
+
+  // ======================= start =======================
+  let lastDay = todayISO();
+  setInterval(() => { const t = todayISO(); if (t !== lastDay) { if (selDate === lastDay) selDate = t; lastDay = t; render(); } }, 60000);
+  show("today");
+  startSync();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+})();

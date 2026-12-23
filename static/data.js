@@ -1,0 +1,393 @@
+/* Golf Buddy — drill and exercise library.
+ * Every drill names where it comes from (tour player, D1 coach, coach's published plan or research).
+ * score: what to log. better: "high" = bigger is better, "low" = smaller is better.
+ * where: range | green | course | gym | home | any
+ * stage: build (learn it, blocked/experimental) | game (random, scored, transfer) | both
+ */
+(function (root) {
+  "use strict";
+
+  const SRC = {
+    adam: { label: "Adam Young short game plan", url: "https://www.adamyounggolf.com/wp-content/uploads/2021/08/Short-Game-Practice-Plan.pdf" },
+    tigerGate: { label: "Golf Digest: Tiger's putting gate", url: "https://www.golfdigest.com/story/tiger-woods-putting-drill-gate-two-tees" },
+    mackenzie: { label: "Golf Digest: MacKenzie 6-5-4-3", url: "https://www.golfdigest.com/story/stats-say-15-minute-putting-practice-crucial-making-more-putts-dr-sasho-mackenzie" },
+    donaldWedge: { label: "Golf Digest: Luke Donald 30-ball game", url: "https://www.golfdigest.com/story/luke-donald-30-ball-wedge-game-golf-digest-improve" },
+    donaldVar: { label: "Golf Digest: Luke Donald variability", url: "https://www.golfdigest.com/story/luke-donald-feel/amp" },
+    tigerWedge: { label: "Golf.com: Tiger's wedge practice", url: "https://golf.com/instruction/tiger-woods-wedge-practice-pga-championship/?amp=1" },
+    nine: { label: "GolfMagic: Tiger's nine windows", url: "https://www.golfmagic.com/node/110008" },
+    scheffler: { label: "Scheffler & Randy Smith call-outs", url: "https://www.essentiallysports.com/golf-news-scottie-schefflers-coach-calls-out-golfers-biggest-driving-range-mistake-with-unconventional-advice/" },
+    schefflerSession: { label: "Golf Digest: Scheffler practice session", url: "https://www.golfdigest.com/story/scottie-scheffler-practice-session-what-you-can-learn" },
+    combine: { label: "Golf Digest: Trackman Combine", url: "https://www.golfdigest.com/story/golf-johnson-equipment-0816" },
+    straka: { label: "Trackman: Sepp Straka", url: "https://www.trackman.com/blog/how-sepp-straka-transformed-his-approach-play" },
+    lineDrill: { label: "PGA: line drill", url: "https://www.pga.com/archive/coach-golfers-consistently-find-low-point-of-their-swings" },
+    laneway: { label: "Titleist: low point laneway", url: "https://www.titleist.com/teamtitleist/b/tourblog/posts/titleist-tips-consistent-ball-striking-leads-to-more-consistent-golf" },
+    face: { label: "Titleist: face control drill", url: "https://www.titleist.com/learning-lab/performance/physics-of-ball-striking-in-golf" },
+    decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
+    hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
+    callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
+    kiranPod: { label: "Kiran Mistry on On the Mark", url: "https://open.spotify.com/episode/2cMZLoXefPCvgIAekZg9q6" },
+    kiranSite: { label: "The Golf Athlete method", url: "https://thegolfathletex.com/" },
+    kiranResearch: { label: "The Golf Athlete research block", url: "https://thegolfathletex.com/research" },
+    kiran4: { label: "Kiran's 4-step drill", url: "https://www.pinterest.com/pin/kiran-mistry-on-instagram-junior-golfers-do-this-to-increase-your-speed-and-coordination-in-your-golf-swing-and-if-you-are-a-coach-then-get-yourself-onto-t-in-2024--516225176055410065/" },
+    kiranMob: { label: "Kiran's mobility self-check", url: "https://thegolfathletex.com/mobility-check" },
+    kiranV: { label: "Kiran's V-Force calculator", url: "https://thegolfathletex.com/vforce-calculator" },
+    kiranYT: { label: "Kiran Mistry on YouTube", url: "https://www.youtube.com/@thegolfathletex" },
+    overspeed: { label: "GolfWRX: low-volume overspeed", url: "https://www.golfwrx.com/579526/dangers-of-overspeed-training-revealed-how-to-protect-yourself/" },
+    pap: { label: "PAP study: jumps before swings", url: "https://pubmed.ncbi.nlm.nih.gov/23007486/" },
+    mbThrow: { label: "Review: med ball throws +15% speed", url: "https://repository.essex.ac.uk/43284/1/brazier-et-al-2025-the-effect-of-physical-training-on-hitting-performance-in-sport-a-systematic-review.pdf" },
+    bands: { label: "Meta-analysis: bands vs weights", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6383082" },
+    oranchuk: { label: "Oranchuk 2020: barbell work for college golfers", url: "https://pubmed.ncbi.nlm.nih.gov/29461422/" },
+    chhMeta: { label: "2024 meta-analysis: what links to speed", url: "https://link.springer.com/article/10.1007/s40279-024-02004-5" },
+    golfwrxBands: { label: "GolfWRX: band chops", url: "https://golfwrx.com/329714/6-exercises-using-resistance-bands-for-more-distance/" },
+    mccann: { label: "McCann 2001: pre-shot routines", url: "https://dspace.stir.ac.uk/handle/1893/7663?mode=full" },
+    collins: { label: "Collins & Cruickshank: between shots", url: "https://clok.uclan.ac.uk/15658/1/Collins%20Cruickshank.pdf" },
+    greenRead: { label: "Golf.com: 96% under-read putts", url: "https://golf.com/instruction/96-percent-golfers-make-this-mistake/?amp=1" },
+    roadmap: { label: "First Tee College Golf Road Map", url: "https://firstteetampabay.org/wp-content/uploads/sites/162/2016/11/College-Golf-Road-Map-First-Edition-FINAL.pdf" },
+  };
+
+  const D = (o) => Object.assign({ stage: "both", where: "any", mins: 15, score: null, better: "high", pillar: null, video: null }, o);
+
+  const DRILLS = [
+    // ---------- strike & low point ----------
+    D({ id: "line-drill", name: "Line drill", area: "strike", where: "range", mins: 15, stage: "build",
+      how: "Draw a line about an inch past the ball (chalk on a mat, or scratch the turf). Short iron. Strike so the club meets the ground on or after the line, never behind it. 10 balls a set.",
+      score: "% of strikes on or past the line", src: SRC.lineDrill }),
+    D({ id: "laneway", name: "Low point laneway", area: "strike", where: "range", mins: 10, stage: "build",
+      how: "Mark a lane on the turf. Make repeated brushes and strikes, every divot starting at the front edge of the ball line. Grooves where the club bottoms out.",
+      score: "% of divots in front of the line", src: SRC.laneway }),
+    D({ id: "ground-diff", name: "Ground strike differential", area: "strike", where: "range", mins: 15, stage: "build",
+      how: "Chips from 10, 20 and 30 yd: three crisp, three hitting 1–2 in behind on purpose, three hitting 3–4 in behind, then one normal from 20 yd. Feeling the bad strikes teaches where the good one is.",
+      score: "Points (1 inside 8 ft, 2 inside 4 ft)", src: SRC.adam }),
+    D({ id: "face-diff", name: "Face strike differential", area: "strike", where: "range", mins: 15, stage: "build",
+      how: "Pitches from 40, 60 and 80 yd: three middle, three heel, three toe on purpose, then a middle strike from 60 yd.",
+      score: "Points (1 inside 12 ft, 2 inside 6 ft)", src: SRC.adam }),
+    D({ id: "strike-ladder", name: "Strike up the bag", area: "strike", where: "range", mins: 20, stage: "game",
+      how: "Line drill with every club from wedge to long iron, 3 balls each. Move up a club only when 2 of 3 strike on or past the line.",
+      score: "Highest club passed (number of clubs)", src: SRC.lineDrill }),
+
+    // ---------- putting ----------
+    D({ id: "tiger-gate", name: "Tiger's putting gate", area: "putting", where: "green", mins: 15, stage: "build",
+      how: "Two tees just wider than the putter head, about 4 ft from the hole. 20–30 putts right hand only, then 20–30 with both hands. Then move to lag putts.",
+      score: "Putts through clean out of 20", src: SRC.tigerGate }),
+    D({ id: "six5433", name: "6-5-4-3 putting", area: "putting", where: "green", mins: 15, stage: "game",
+      how: "18 putts, each from a new spot and break: 6 from 4–7 ft, 5 from 8–11 ft, 4 from 11–17 ft, 3 from 17–30 ft. Most of the work is inside 17 ft, where good and poor putters split.",
+      score: "Putts holed out of 18", src: SRC.mackenzie }),
+    D({ id: "coin", name: "Coin start line", area: "putting", where: "green", mins: 10, stage: "build",
+      how: "Putt at a coin from 5 ft until you've rolled over it 10 times.",
+      score: "Attempts needed", better: "low", src: SRC.adam }),
+    D({ id: "in-a-row", name: "In a row (5 ft)", area: "putting", where: "green", mins: 10, stage: "game",
+      how: "5 ft putts. Count consecutive makes. Reset to zero on a miss.",
+      score: "Best streak", src: SRC.adam }),
+    D({ id: "lag-ladder", name: "Lag ladder", area: "putting", where: "green", mins: 15, stage: "game",
+      how: "Start 3 yd from the hole. After each putt that finishes inside 3 ft, step back a yard. Stop at the first miss.",
+      score: "Distance reached (yd)", src: SRC.adam }),
+    D({ id: "lag35", name: "Lag 35", area: "putting", where: "green", mins: 15, stage: "build",
+      how: "10 putts from 35 ft, varying technique (normal, more wrist, dead hands, tight grip, loose grip). Once you average over 70%, vary the distance between 30 and 40 ft.",
+      score: "% finishing inside 3 ft", src: SRC.adam }),
+    D({ id: "read-check", name: "Green reading check", area: "putting", where: "green", mins: 10, stage: "build",
+      how: "6 ft breaking putt with a club laid on the low side. Play more break than it looks: most golfers under-read by a lot.",
+      score: "+1 holed, −1 hits club, 0 high miss (total of 10)", src: SRC.greenRead }),
+    D({ id: "seal-deal", name: "Seal the Deal (putting round)", area: "putting", where: "green", mins: 25, stage: "game",
+      how: "18-hole putting round: 6 long, 6 mid, 6 short putts. Hole out every one.",
+      score: "Total putts", better: "low", src: SRC.adam }),
+
+    // ---------- chipping & pitching ----------
+    D({ id: "var-chip", name: "Variability chipping", area: "short", where: "green", mins: 20, stage: "game",
+      how: "Chip to several targets, or spread balls round the green and chip to one target from many spots. Never the same shot twice — Luke Donald's 'variability practice'.",
+      score: "Up-and-downs out of 10", src: SRC.donaldVar }),
+    D({ id: "traj-chip", name: "Trajectory variability", area: "short", where: "green", mins: 15, stage: "build",
+      how: "Chips from 10, 20 and 30 yd: high, low and mid, never repeating a shot. Last ball your preferred flight from 20 yd.",
+      score: "Points (1 inside 8 ft, 2 inside 4 ft)", src: SRC.adam }),
+    D({ id: "chip-seal", name: "Chipping Seal the Deal", area: "short", where: "green", mins: 15, stage: "game",
+      how: "From 15 yd, chip three balls: one long, one short, one in between, with front-to-back spread 20 ft or less. Pass and move back 5 yd. Three fails drops you back a level.",
+      score: "Level reached", src: SRC.adam }),
+    D({ id: "par36", name: "Par 36 up-and-downs", area: "short", where: "green", mins: 30, stage: "game",
+      how: "18 up-and-downs: 6 easy, 6 medium, 6 hard. Chip and putt out each, par 2 a hole.",
+      score: "Score vs 36", better: "low", src: SRC.adam }),
+    D({ id: "pitch-holes", name: "Pitching holes", area: "short", where: "range", mins: 20, stage: "game",
+      how: "Two-shot holes from 40, 60, 80, 100 and 120 yd. Scoring: 0–5 ft 9.5, 5–10 ft 5.5, 10–15 ft 3, 15–25 ft 1.5, 25+ ft 0.5, missed green −1.5.",
+      score: "Points", src: SRC.adam }),
+    D({ id: "assault", name: "Short Game Assault Course", area: "short", where: "green", mins: 30, stage: "game",
+      how: "10 balls, 15 levels. Each level: a lag putt, pitch, chip and short putt target. Level 1: 30 ft lag within two putter lengths, 30 yd pitch within 20 ft, 15 yd chip within three club lengths, 3 ft putt.",
+      score: "Level reached", src: SRC.adam }),
+
+    // ---------- wedges & irons ----------
+    D({ id: "donald30", name: "Luke Donald 30-ball wedges", area: "wedges", where: "range", mins: 25, stage: "game",
+      how: "3 balls each from 75, 78, 81 … 102 yd (move back 3 yd a set). Measure every shot to the pin. Or stay put and change targets.",
+      score: "Average feet from pin", better: "low", src: SRC.donaldWedge }),
+    D({ id: "wedge-combine", name: "Wedge combine", area: "wedges", where: "range", mins: 25, stage: "game",
+      how: "Targets at 60, 70, 80, 90 and 100 yd, hit in mixed order, 3 balls each. Sepp Straka starts every session with a 50–130 yd combine.",
+      score: "Average feet from target", better: "low", src: SRC.straka }),
+    D({ id: "tiger-wedge", name: "Tiger's wedge routine", area: "wedges", where: "range", mins: 20, stage: "both",
+      how: "10 minutes of distance control with a new target almost every shot. Then shot types that never repeat back to back: high then low, left then right.",
+      score: "Shots inside 15 ft out of 20", src: SRC.tigerWedge }),
+    D({ id: "callout", name: "Call-out numbers", area: "wedges", where: "range", mins: 15, stage: "game",
+      how: "Call random yardages (47, 65, 82…) and hit each one. Earn distance control with reps, then test it randomly.",
+      score: "Average feet from number", better: "low", src: SRC.callout }),
+    D({ id: "take-ten", name: "Take 8–10 yards off", area: "irons", where: "range", mins: 15, stage: "build",
+      how: "Full 9-iron, then the same club 8–10 yd shorter with a shorter backswing and follow-through at the same pace (Scheffler's session).",
+      score: "Gap achieved (yd)", src: SRC.schefflerSession }),
+    D({ id: "start-gate", name: "Start-line gate (irons)", area: "irons", where: "range", mins: 15, stage: "build",
+      how: "Two alignment sticks as a window a few yards ahead. The face sets about 75% of start direction with irons, so this trains the face.",
+      score: "% through the window", src: SRC.face }),
+    D({ id: "scheffler", name: "Scheffler call-outs", area: "irons", where: "range", mins: 20, stage: "game",
+      how: "Call (or let the app call) a shot — low draw, high cut, new club, new target — and hit it straight away. Almost no repeated shots.",
+      score: "% matching the call", src: SRC.scheffler }),
+    D({ id: "nine-windows", name: "Nine windows", area: "irons", where: "range", mins: 20, stage: "game",
+      how: "High, medium and low, each as a draw, straight and cut. Centre strike every time.",
+      score: "Windows hit out of 9", src: SRC.nine }),
+
+    // ---------- long game ----------
+    D({ id: "face-control", name: "Face control drill", area: "long", where: "range", mins: 20, stage: "build",
+      how: "6–10 normal shots: note start direction. Then 6 fades (face open to path) and 6 draws (face closed to path). With a driver the face sets about 85% of start direction.",
+      score: "Shots matching the call out of 12", src: SRC.face }),
+    D({ id: "long-windows", name: "Long club windows", area: "long", where: "range", mins: 20, stage: "game",
+      how: "Nine windows with long irons, hybrid and 3-wood. Work on getting the ball up first, then a low option.",
+      score: "Windows hit out of 9", src: SRC.nine }),
+    D({ id: "fairway-finder", name: "Fairway finder", area: "long", where: "range", mins: 15, stage: "game",
+      how: "Pick two range markers as a fairway. Driver, full routine each ball. Combine-style scoring.",
+      score: "% in the fairway out of 14", src: SRC.combine }),
+    D({ id: "speed-sticks", name: "Low-volume overspeed", area: "speed", where: "any", mins: 10, stage: "both",
+      how: "About 30 max-intent swings, rest about 2 minutes every 10. Twice a week, after the warm-up. Lower volume matched higher volume in trials.",
+      score: "Top speed (mph)", src: SRC.overspeed }),
+    D({ id: "jump-prime", name: "Jump primer", area: "speed", where: "any", mins: 3, stage: "both",
+      how: "3 countermovement jumps, then swing within a minute. Raised clubhead speed by about 2.25 mph in a study.",
+      score: null, src: SRC.pap }),
+
+    // ---------- on-course & mental ----------
+    D({ id: "qual-round", name: "Qualifying round", area: "course", where: "course", mins: 240, stage: "game",
+      how: "A scored round treated like D1 qualifying: full routine, every putt holed, log stats after.",
+      score: "Score", better: "low", src: SRC.roadmap }),
+    D({ id: "nine-qual", name: "9-hole qualifier", area: "course", where: "course", mins: 120, stage: "game",
+      how: "9 holes with full routines and Decade targets. Log the score and how many shots were rushed.",
+      score: "Score", better: "low", src: SRC.roadmap }),
+    D({ id: "worst-ball", name: "Worst ball", area: "course", where: "course", mins: 120, stage: "game",
+      how: "Hit two balls every shot, play the worse one, hole out.",
+      score: "Score", better: "low", src: SRC.adam }),
+    D({ id: "decade", name: "Decade targets", area: "course", where: "any", mins: 10, stage: "both",
+      how: "For each shot pick the target with the lowest expected strokes, often not the pin (e.g. from 180 yd: a spot right of and short of the pin beat the pin). Keep one stock shape.",
+      score: null, src: SRC.decade }),
+    D({ id: "preshot", name: "Pre-shot routine reps", area: "mental", where: "range", mins: 15, stage: "both",
+      how: "Every ball: lie, wind, target, miss side, club. Step behind, see it, one breath, commit. Pre-shot routines improved wedge play in a controlled study.",
+      score: "Balls with full routine out of 15", src: SRC.mccann }),
+    D({ id: "reset", name: "Bad-shot reset", area: "mental", where: "any", mins: 5, stage: "both",
+      how: "After a poor shot: one slow breath, name what happened in a few words, let it go, then start the next routine fresh. No rushing.",
+      score: null, src: SRC.collins }),
+    D({ id: "breath", name: "Breathing session", area: "mental", where: "any", mins: 5, stage: "both",
+      how: "5 minutes slow breathing: 4 seconds in, 6 seconds out.",
+      score: null, src: SRC.collins }),
+    D({ id: "reflect", name: "Post-round reflection", area: "mental", where: "any", mins: 5, stage: "both",
+      how: "Three lines: what went well, what cost shots, how many shots were rushed or played without a plan.",
+      score: "Rushed shots", better: "low", src: SRC.collins }),
+    D({ id: "warmup", name: "D1 pre-round warm-up", area: "mental", where: "course", mins: 60, stage: "both",
+      how: "Arrive about an hour early. Light mobility, wedges up to driver, short putts and long lag putts only, just a handful of drivers.",
+      score: null, src: SRC.hjgt }),
+
+    D({ id: "quiet-eye", name: "Quiet eye putting", area: "mental", where: "green", mins: 10, stage: "both",
+      how: "Before each putt, settle your eyes on the back of the ball for a steady final look (2–3 seconds), keep them still through the stroke and hold until after the ball has gone. 20 putts from 6–10 ft.",
+      score: "Putts holed out of 20", src: { label: "Vine 2011: quiet eye training", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3111367" } }),
+    D({ id: "imagery", name: "Imagery reps (PETTLEP)", area: "mental", where: "any", mins: 10, stage: "both",
+      how: "In golf posture, holding the club, see and feel the shot at real speed to a real target: setup, swing, ball flight, landing. Then hit it. 10 shots, alternate imagined and real.",
+      score: null, src: { label: "PETTLEP imagery + practice study", url: "https://etds.lib.ntnu.edu.tw/thesis/detail/567a46fb65b879e813f14c457662536a" } }),
+    D({ id: "around21", name: "21 Around the World", area: "putting", where: "green", mins: 15, stage: "game",
+      how: "Pressure game with consequences: putts from different spots around the hole, one attempt each. 18–21 excellent, 15–17 good, 12–14 average.",
+      score: "Score out of 21", src: { label: "Golf.com: pressure putting games", url: "https://golf.com/instruction/putting/two-putting-games-test-performance-under-pressure/" } }),
+    D({ id: "bunker", name: "Bunker splash ladder", area: "short", where: "green", mins: 15, stage: "both",
+      how: "10 greenside splashes to varied pins. Measure each to the hole. Tour players average about 10 ft from sand, scratch about 19 ft.",
+      score: "Average feet from pin", better: "low", src: { label: "Golf Digest: pros vs scratch", url: "https://www.golfdigest.com/story/statistics-pros-better-than-scratch-golfers-how-do-you-compare" } }),
+    D({ id: "primer", name: "Pre-round primer", area: "speed", where: "any", mins: 15, stage: "both",
+      how: "Short power session the day before or morning of a round: 3 × 3 jumps, 3 × 3 rotational throws each side, a few max-intent swings. Note how you play after it.",
+      score: null, src: { label: "White 2026: in-season priming", url: "https://repository.essex.ac.uk/43057/" } }),
+
+    // ---------- Kiran Mistry movement library ----------
+    D({ id: "k-mob10", name: "Kiran's 10-minute mobility", area: "mobility", pillar: "Mobility", where: "any", mins: 10, stage: "both",
+      how: "Seated A-frame openers, alternating lunge openers, squat hold extensions, kneeling lat rolls, side extension dropbacks, hamstring single-leg depressions, quad hip extensions. One controlled round.",
+      src: SRC.kiranPod, video: SRC.kiranYT.url }),
+    D({ id: "k-flow", name: "Hip flow: CARs, Cossacks, 90/90", area: "mobility", pillar: "Mobility", where: "any", mins: 10, stage: "both",
+      how: "Controlled articular rotations for hips and shoulders, Cossack squats side to side, 90/90 hip switches. Slow and controlled.",
+      src: SRC.kiranResearch, video: SRC.kiranYT.url }),
+    D({ id: "k-weight-shift", name: "Squat pattern + lateral pressure shift", area: "mobility", pillar: "Stability", where: "any", mins: 8, stage: "build",
+      how: "Rehearse the squat move and the lateral pressure shift into the lead side in golf posture, slowly, then at speed. From Kiran's Feb 2024 post — watch his video for the exact feel.",
+      src: SRC.kiranSite, video: SRC.kiranYT.url }),
+    D({ id: "k-single-leg", name: "Single-leg holds in golf posture", area: "mobility", pillar: "Stability", where: "any", mins: 5, stage: "both",
+      how: "Hold golf posture on one leg, 3 × 20 s each side, then add a slow half-swing turn.",
+      score: "Seconds held (worse side)", src: SRC.kiranSite }),
+    D({ id: "k-4step", name: "Kiran's 4-step drill", area: "sequencing", pillar: "Motor control", where: "any", mins: 8, stage: "both",
+      how: "1. Backswing 2. Down 3. Left 4. Drive. Slow reps pausing at each step, then blend into one motion at speed.",
+      src: SRC.kiran4, video: SRC.kiranYT.url }),
+    D({ id: "k-shallow", name: "Shallowing feels (no club)", area: "sequencing", pillar: "Motor control", where: "any", mins: 8, stage: "build",
+      how: "Kiran's body feels for shallowing in transition without holding a club. Follow his video for the three drills.",
+      src: SRC.kiranSite, video: SRC.kiranYT.url }),
+    D({ id: "k-hipclear", name: "Clear the hips before release", area: "sequencing", pillar: "Motor control", where: "any", mins: 8, stage: "build",
+      how: "Rehearse the hips opening before the arms and club release. Band around the hips optional. Follow his video for the exact drill.",
+      src: SRC.kiranSite, video: SRC.kiranYT.url }),
+    D({ id: "k-band-swing", name: "Band swing patterns", area: "sequencing", pillar: "Motor control", where: "home", mins: 8, stage: "build",
+      how: "Anchor a band and rehearse the swing pattern against light resistance: backswing load, transition, through to finish.",
+      src: SRC.kiranSite, video: SRC.kiranYT.url }),
+
+    // ---------- home power & strength (slam ball + bands) ----------
+    D({ id: "h-slam", name: "Overhead slam", area: "home", where: "home", mins: 5, stage: "both", how: "3 × 5, max intent, full rest between sets.", src: SRC.mbThrow }),
+    D({ id: "h-rot-slam", name: "Rotational side slam", area: "home", where: "home", mins: 5, stage: "both", how: "3 × 4 each side, turn and slam beside your lead foot, max intent.", src: SRC.mbThrow }),
+    D({ id: "h-scoop", name: "Split-stance scoop toss", area: "home", where: "home", mins: 5, stage: "both", how: "3 × 4 each side into a sturdy wall or along the ground outside, max intent.", src: SRC.mbThrow }),
+    D({ id: "h-cmj", name: "Countermovement jumps", area: "home", where: "any", mins: 3, stage: "both", how: "3 × 3, max height, full reset between jumps.", score: "Best jump (cm)", src: SRC.chhMeta }),
+    D({ id: "h-band-squat", name: "Band split squat", area: "home", where: "home", mins: 5, stage: "both", how: "2–4 × 10–15 each leg, stop with 2–3 reps left.", src: SRC.bands }),
+    D({ id: "h-band-hinge", name: "Band pull-through", area: "home", where: "home", mins: 5, stage: "both", how: "2–4 × 12–15, hinge at the hips, squeeze glutes at the top.", src: SRC.bands }),
+    D({ id: "h-band-row", name: "Band row", area: "home", where: "home", mins: 5, stage: "both", how: "2–4 × 12–15.", src: SRC.bands }),
+    D({ id: "h-band-press", name: "Band press", area: "home", where: "home", mins: 5, stage: "both", how: "2–4 × 12–15.", src: SRC.bands }),
+    D({ id: "h-band-walk", name: "Band lateral walk", area: "home", where: "home", mins: 3, stage: "both", how: "2–3 × 12 steps each way.", src: SRC.bands }),
+    D({ id: "h-pallof", name: "Pallof press", area: "home", where: "home", mins: 4, stage: "both", how: "3 × 10 each side in golf posture, resist the twist.", src: SRC.bands }),
+    D({ id: "h-chop", name: "Band woodchop (backswing to impact)", area: "home", where: "home", mins: 5, stage: "both", how: "Anchor high. From the top of the backswing pull down to an impact position in golf posture. Heavy, low-rep: 3 × 2–5 each side.", src: SRC.golfwrxBands }),
+
+    // ---------- full gym ----------
+    D({ id: "g-cmj", name: "Countermovement jumps", area: "gym", mins: 3, where: "gym", stage: "both", how: "3 × 3, max height.", score: "Best jump (cm)", src: SRC.chhMeta }),
+    D({ id: "g-box", name: "Box jumps or lateral bounds", area: "gym", mins: 3, where: "gym", stage: "both", how: "3 × 3 (bounds: 3 each side), stick the landing.", src: SRC.chhMeta }),
+    D({ id: "g-mb-rot", name: "Rotational med ball throw", area: "gym", mins: 5, where: "gym", stage: "both", how: "3 × 4 each side into a wall, max intent.", src: SRC.mbThrow }),
+    D({ id: "g-mb-chest", name: "Med ball chest pass / scoop toss", area: "gym", mins: 5, where: "gym", stage: "both", how: "3 × 4, max intent.", src: SRC.mbThrow }),
+    D({ id: "g-trapbar", name: "Trap bar deadlift", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-squat", name: "Back squat or goblet squat", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-kbfs", name: "Kettlebell front squat", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.kiranResearch }),
+    D({ id: "g-dbbench", name: "Dumbbell bench press", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.kiranResearch }),
+    D({ id: "g-landmine", name: "Landmine press", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.chhMeta }),
+    D({ id: "g-row", name: "Chest-supported row", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-pullup", name: "Pull-ups or lat pulldown", area: "gym", mins: 6, where: "gym", stage: "both", score: "Reps or kg", src: SRC.oranchuk }),
+    D({ id: "g-rfess", name: "Rear-foot elevated split squat", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-latlunge", name: "Lateral lunge", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-hipthrust", name: "Hip thrust", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-rdl", name: "Romanian deadlift", area: "gym", mins: 6, where: "gym", stage: "both", score: "Top set (kg)", src: SRC.oranchuk }),
+    D({ id: "g-chop", name: "Cable woodchop in golf posture", area: "gym", mins: 6, where: "gym", stage: "both", src: SRC.golfwrxBands }),
+    D({ id: "g-pallof", name: "Pallof press", area: "gym", mins: 6, where: "gym", stage: "both", src: SRC.bands }),
+    D({ id: "g-carry", name: "Farmer carry", area: "gym", mins: 6, where: "gym", stage: "both", how: "3 × 30–40 m heavy.", score: "Weight per hand (kg)", src: SRC.chhMeta }),
+    D({ id: "g-hang", name: "Dead hang", area: "gym", mins: 6, where: "gym", stage: "both", how: "2–3 holds to near failure.", score: "Best hang (s)", src: SRC.chhMeta }),
+
+    // ---------- tests (baseline week + testing days) ----------
+    D({ id: "t-speed", name: "Clubhead / ball speed test", area: "test", where: "range", mins: 15, how: "After a full warm-up, 5 max-effort drivers. Log the best clubhead speed (or ball speed, or carry if you have no monitor).", score: "Best speed (mph) or carry (yd)", src: SRC.kiranResearch }),
+    D({ id: "t-cmj", name: "Jump test", area: "test", mins: 5, how: "Best of 3 countermovement jumps (jump-and-reach against a wall, or a phone jump app).", score: "Best jump (cm)", src: SRC.chhMeta }),
+    D({ id: "t-throw", name: "Slam ball rotational throw", area: "test", where: "home", mins: 10, how: "Outside, rotational throw for distance, best of 3 each side. Same ball every test.", score: "Best throw, worse side (m)", src: SRC.mbThrow }),
+    D({ id: "t-chest", name: "Seated chest throw", area: "test", where: "home", mins: 5, how: "Seated against a wall, chest throw for distance, best of 3.", score: "Best throw (m)", src: SRC.chhMeta }),
+    D({ id: "t-hang", name: "Dead hang test", area: "test", where: "gym", mins: 5, how: "One max hang.", score: "Seconds", src: SRC.chhMeta }),
+    D({ id: "t-mob", name: "Kiran's mobility self-check", area: "test", mins: 10, how: "Five movement tests on his free site: thoracic mobility, hip range, side-flexion symmetry, contralateral coordination, rotational sequencing. Log how many you pass.", score: "Tests passed out of 5", src: SRC.kiranMob }),
+    D({ id: "t-vforce", name: "Kiran's V-Force check", area: "test", mins: 5, how: "Enter body weight, driver speed, contact quality and jump height on his free calculator. Log the % of body weight it gives you (scratch 195%, tour 211%).", score: "Force (% of body weight)", src: SRC.kiranV }),
+    D({ id: "t-putt", name: "Short putt test", area: "test", where: "green", mins: 15, how: "10 putts: 5 from 4 ft and 5 from 6 ft, mixed breaks. Tour: about 97% from 3–5 ft; scratch about 77%.", score: "Holed out of 10", src: SRC.mackenzie }),
+    D({ id: "t-lag", name: "Lag test", area: "test", where: "green", mins: 15, how: "10 putts from 30–40 ft, mixed slopes.", score: "% inside 3 ft", src: SRC.adam }),
+    D({ id: "t-upd", name: "Up-and-down test", area: "test", where: "green", mins: 30, how: "Par 36: 18 up-and-downs (6 easy, 6 medium, 6 hard), chip and putt out.", score: "Score vs 36", better: "low", src: SRC.adam }),
+    D({ id: "t-combine", name: "Wedge combine test", area: "test", where: "range", mins: 30, how: "3 balls each to 60, 70, 80, 90, 100, 120 yd in mixed order. Tour pros average about 16 ft from 50–75 yd and 20 ft from 100–125 yd.", score: "Average feet from target", better: "low", src: SRC.combine }),
+    D({ id: "t-carry", name: "Carry yardages, every club", area: "test", where: "range", mins: 40, how: "5 good strikes per club, wedge to driver. Note the average carry for each club in Profile → Equipment.", score: null, src: SRC.straka }),
+    D({ id: "t-strike", name: "Strike test (line drill)", area: "test", where: "range", mins: 10, how: "20 short irons off a line. Count strikes that meet the ground on or past it.", score: "% on or past the line", src: SRC.lineDrill }),
+    D({ id: "t-bunker", name: "Bunker test", area: "test", where: "green", mins: 15, how: "10 greenside splashes to varied pins, measure each.", score: "Average feet from pin", better: "low", src: { label: "Golf Digest: pros vs scratch", url: "https://www.golfdigest.com/story/statistics-pros-better-than-scratch-golfers-how-do-you-compare" } }),
+    D({ id: "t-fairway", name: "Fairway finder test", area: "test", where: "range", mins: 15, how: "14 drivers into a marked fairway, full routine each.", score: "Fairways out of 14", src: SRC.combine }),
+    D({ id: "t-windows", name: "Nine windows test", area: "test", where: "range", mins: 15, how: "One ball per window: high, mid, low × draw, straight, cut.", score: "Windows out of 9", src: SRC.nine }),
+    D({ id: "t-21", name: "21 Around the World test", area: "test", where: "green", mins: 15, how: "One attempt per spot, full pressure.", score: "Score out of 21", src: { label: "Golf.com: pressure putting games", url: "https://golf.com/instruction/putting/two-putting-games-test-performance-under-pressure/" } }),
+    D({ id: "t-qual", name: "18-hole qualifier (test)", area: "test", where: "course", mins: 240, how: "Full qualifier: warm-up, routines, Decade targets. Log the score vs par and how many shots were rushed.", score: "Score vs par", better: "low", src: SRC.roadmap }),
+    D({ id: "t-round", name: "Baseline round", area: "test", where: "course", mins: 240, how: "Play a full round as normal. Log score, fairways, greens, putts, up-and-downs and rushed shots.", score: "Score", better: "low", src: SRC.roadmap }),
+  ];
+
+  // Full gym templates: alternate A / B. Exercise order: primer → power → strength → core → carry.
+  const GYM = {
+    A: ["g-cmj", "g-mb-rot", "g-trapbar", "g-dbbench", "g-row", "g-rfess", "g-hipthrust", "g-chop", "g-carry"],
+    B: ["g-box", "g-mb-chest", "g-squat", "g-landmine", "g-pullup", "g-latlunge", "g-rdl", "g-pallof", "g-hang"],
+    // Kiran Mistry's 6-week speed block: 5–6 station circuit finishing with max-intent swings.
+    K: ["k-flow", "g-mb-rot", "g-kbfs", "g-dbbench", "g-rdl", "g-pallof", "speed-sticks"],
+    // In-season maintenance: one heavy lower lift, one push, one pull, short power.
+    M: ["g-cmj", "g-mb-rot", "g-trapbar", "g-dbbench", "g-row"],
+  };
+  // Home sessions alternate A / B so each fits a work-day slot (~35–40 min).
+  const HOME = {
+    A: ["k-mob10", "h-cmj", "h-slam", "h-rot-slam", "h-band-squat", "h-band-row", "h-pallof"],
+    B: ["k-mob10", "h-scoop", "h-band-hinge", "h-band-press", "h-chop", "h-band-walk", "k-4step"],
+    short: ["k-mob10", "h-slam", "h-rot-slam"],
+  };
+
+  // Sets × reps by gym phase (from the plan's research rules).
+  // Gym phases. {rir} is filled with the week's reps-in-reserve target (3 → 2 → 1 across a block).
+  const GYM_PHASES = {
+    restart: { label: "Restart", dose: "2 × 10–12, stop with about 3 reps left" },
+    muscle: { label: "Muscle build", dose: "3 × 8–12, stop with {rir} reps left" },
+    strength: { label: "Max strength", dose: "Main lifts 4 × 5–6 with {rir} reps left; accessories 3 × 8" },
+    power: { label: "Power", dose: "Main lifts 3 × 3–5 moved fast; follow each heavy set with a jump or throw" },
+    kiran1: { label: "Kiran speed block · muscle", dose: "Circuit, 3 rounds × 10–12, {rir} reps left; finish with max-intent swings" },
+    kiran2: { label: "Kiran speed block · max strength", dose: "Circuit, 4 rounds × 4–6, {rir} reps left; finish with max-intent swings" },
+    kiran3: { label: "Kiran speed block · contrast", dose: "Heavy set then a fast throw or swing straight after, 4 rounds; finish with max-intent swings" },
+    maintenance: { label: "In-season maintenance", dose: "2–3 × 4–6 with 2–3 reps left. Keep it short and fresh for golf" },
+    deload: { label: "Deload", dose: "Same exercises, half the sets, lighter: stop with 3–4 reps left" },
+    off: { label: "Year-end break", dose: "Optional: light full-body session, nothing hard" },
+  };
+  const PROGRESSION = "Double progression: once every set reaches the top of the rep range at the target reps-left, add the smallest jump (about 2.5 kg lower body, 1–2 kg per dumbbell) next session.";
+
+  // The year: 8 six-week blocks (5 training weeks + a test/deload week), then 3 weeks off.
+  // ball: areas rotated through the off-day long-game slot. mental: that block's new skill drills.
+  const BLOCKS = {
+    1: { name: "Rebuild", season: "Off-season", ball: ["wedges", "irons", "long"], mental: ["preshot", "reset"], skill: "Pre-shot routine + reset",
+      gym: ["restart", "restart", "restart", "muscle", "muscle"], full: 2, home: 1 },
+    2: { name: "Distance control", season: "Off-season", ball: ["wedges", "wedges", "irons"], mental: ["breath", "quiet-eye"], skill: "Breathing + quiet eye",
+      gym: ["muscle", "muscle", "strength", "strength", "strength"], full: 2, home: 1 },
+    3: { name: "Speed + long game", season: "Pre-season", ball: ["long", "long", "irons"], mental: ["imagery"], skill: "Imagery",
+      gym: ["kiran1", "kiran1", "kiran2", "kiran2", "kiran3"], full: 3, home: 0, kiran: true },
+    4: { name: "Shapes + strategy", season: "Pre-season", ball: ["irons", "long", "wedges"], mental: ["decade", "imagery"], skill: "Course management",
+      gym: ["strength", "strength", "strength", "power", "power"], full: 2, home: 1 },
+    5: { name: "Scoring", season: "In-season", ball: ["wedges", "wedges", "irons"], mental: ["around21", "preshot"], skill: "Pressure training",
+      gym: ["maintenance", "maintenance", "maintenance", "maintenance", "maintenance"], full: 1, home: 1, primer: true },
+    6: { name: "Competition", season: "In-season", ball: ["wedges", "irons", "long"], mental: ["warmup", "decade"], skill: "Competition routines",
+      gym: ["maintenance", "maintenance", "maintenance", "maintenance", "maintenance"], full: 1, home: 1, primer: true },
+    7: { name: "Weakest area", season: "In-season", ball: ["wedges", "irons", "long"], mental: ["reflect", "around21"], skill: "Review under pressure",
+      gym: ["maintenance", "maintenance", "maintenance", "maintenance", "maintenance"], full: 1, home: 1, primer: true, weakest: true },
+    8: { name: "Review + reset", season: "Post-season", ball: ["wedges", "irons", "long"], mental: ["reflect", "preshot"], skill: "Season review",
+      gym: ["muscle", "muscle", "muscle", "muscle", "muscle"], full: 2, home: 1, weakest: true },
+  };
+
+  // Levels: four pass marks per area on one test. better: high | low.
+  const LEVELS = [
+    { area: "strike", label: "Strike", test: "t-strike", marks: [50, 70, 85, 95], better: "high", basis: "Golf Buddy target" },
+    { area: "putting", label: "Short putts", test: "t-putt", marks: [6, 7, 8, 9], better: "high", basis: "Scratch 77% from 3–5 ft, tour 97%" },
+    { area: "lag", label: "Lag putting", test: "t-lag", marks: [40, 55, 70, 80], better: "high", basis: "70% is Adam Young's move-on mark" },
+    { area: "short", label: "Up-and-downs", test: "t-upd", marks: [44, 40, 38, 36], better: "low", basis: "Golf Buddy target" },
+    { area: "wedges", label: "Wedges", test: "t-combine", marks: [35, 28, 22, 18], better: "low", basis: "Scratch 19–27 ft, tour 16–20 ft" },
+    { area: "bunker", label: "Bunker", test: "t-bunker", marks: [30, 24, 19, 12], better: "low", basis: "Scratch 19 ft, tour about 10 ft" },
+    { area: "long", label: "Driver", test: "t-fairway", marks: [6, 8, 9, 10], better: "high", basis: "Golf Buddy target" },
+    { area: "irons", label: "Shape", test: "t-windows", marks: [3, 5, 7, 9], better: "high", basis: "Golf Buddy target" },
+    { area: "pressure", label: "Pressure putting", test: "t-21", marks: [12, 15, 18, 21], better: "high", basis: "Golf.com: 18–21 excellent" },
+    { area: "course", label: "Scoring", test: "t-qual", marks: [12, 8, 4, 0], better: "low", basis: "Golf Buddy target" },
+  ];
+
+  // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
+  const TESTS = {
+    every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
+    second: ["t-bunker", "t-carry", "t-mob", "t-vforce"],
+    from4: ["t-21"],
+  };
+
+  // Baseline (test) week, one list of tests per programme day.
+  const BASELINE = [
+    { title: "Speed + body tests", tests: ["t-speed", "t-cmj", "t-throw", "t-chest", "t-vforce"] },
+    { title: "Putting tests", tests: ["t-putt", "t-lag"] },
+    { title: "Short game tests", tests: ["t-upd", "t-bunker"] },
+    { title: "Wedges, strike + yardages", tests: ["t-combine", "t-strike", "t-carry"] },
+    { title: "Mobility check", tests: ["t-mob", "t-hang"] },
+    { title: "Baseline round", tests: ["t-round"] },
+    { title: "Rest", tests: [] },
+  ];
+
+  const AREAS = {
+    strike: "Strike", putting: "Putting", short: "Chipping & pitching", wedges: "Wedges", irons: "Irons",
+    long: "Long game", speed: "Speed", course: "On-course", mental: "Mental", mobility: "Mobility",
+    sequencing: "Sequencing", home: "Home power & bands", gym: "Gym", test: "Tests",
+  };
+
+  // Starting profile from the build plan (editable in the app).
+  const STARTING_PROFILE = [
+    { area: "Strike", issue: "Heavy contact from chips to long irons", focus: "Low-point control first" },
+    { area: "Putting", issue: "Short-putt confidence, lag, reading — not putted in months", focus: "Start line → pace → reading" },
+    { area: "Chipping & pitching", issue: "Uncomfortable, mostly heavy, no distance or accuracy", focus: "Strike, then landing spots and distance" },
+    { area: "Wedges & short irons", issue: "Distance control, aim, contact", focus: "Yardages, ladders, start line" },
+    { area: "Mid & long irons", issue: "Contact; long irons hard to launch, push right", focus: "Launch and a small stock draw" },
+    { area: "Hybrid & 3-wood", issue: "Low flight, distance, no consistent shape", focus: "Higher stock flight, low option, one shape" },
+    { area: "Driver", issue: "Slicing lately; aim and accuracy; needs speed", focus: "Face control, target work, speed programme" },
+    { area: "On-course", issue: "Rushing after bad shots, not thinking enough", focus: "Pre-shot checklist + reset routine" },
+    { area: "Gym", issue: "Out of the gym for a while", focus: "2–3 week restart, then build" },
+  ];
+
+  const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
+
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.GBData = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

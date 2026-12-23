@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: golf-buddy
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.3"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false        # paste the Neon connection string in Render
+      - key: ALLOWED_EMAILS
+        sync: false        # your email; add more, comma-separated, to invite people

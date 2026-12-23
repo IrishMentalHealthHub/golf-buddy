@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en-IE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1410">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Golf Buddy</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21V3l9 4-9 4"/><path d="M4 21h12"/></svg></div>
+      Golf Buddy
+    </div>
+    <button class="acct-btn" id="acctBtn" type="button" data-state="local" aria-label="Sign in to sync">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+      <i class="sd"></i><span id="acctTxt">Sign in</span>
+    </button>
+  </header>
+
+  <main id="main">
+    <section class="view" id="view-today" aria-labelledby="todayTitle"></section>
+    <section class="view" id="view-week" hidden></section>
+    <section class="view" id="view-library" hidden>
+      <h2 class="view-title">Drill library</h2>
+      <p class="view-sub">Every drill from a tour player, a D1 coach or published research. Tap one for the how-to and its source.</p>
+      <input class="search" id="libSearch" type="search" placeholder="Search drills" aria-label="Search drills" autocomplete="off">
+      <div class="chips scroll" id="libAreas" role="group" aria-label="Filter by area"></div>
+      <div id="libList"></div>
+    </section>
+    <section class="view" id="view-profile" hidden></section>
+  </main>
+</div>
+
+<nav class="tabbar" id="tabbar" aria-label="Sections">
+  <button type="button" data-view="today" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today</button>
+  <button type="button" data-view="week"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Week</button>
+  <button type="button" data-view="library"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5"/></svg>Library</button>
+  <button type="button" data-view="profile"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
+</nav>
+
+<!-- Drill details -->
+<div class="scrim" id="drillScrim" hidden>
+  <section class="sheet" aria-labelledby="drillName">
+    <div class="sheet-head">
+      <h3 id="drillName">Drill</h3>
+      <button type="button" class="icon" data-close="drillScrim" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="drillBody"></div>
+  </section>
+</div>
+
+<!-- Day type -->
+<div class="scrim" id="typeScrim" hidden>
+  <section class="sheet" aria-labelledby="typeTitle">
+    <div class="sheet-head">
+      <h3 id="typeTitle">What kind of day is it?</h3>
+      <button type="button" class="icon" data-close="typeScrim" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="sheet-note" id="typeNote"></p>
+    <div class="opt-list" id="typeOpts"></div>
+    <button type="button" class="link-btn" id="typeReset">Use my weekly pattern</button>
+  </section>
+</div>
+
+<!-- Missed / partly done -->
+<div class="scrim" id="missScrim" hidden>
+  <section class="sheet" aria-labelledby="missTitle">
+    <div class="sheet-head">
+      <h3 id="missTitle">Why didn't it get done?</h3>
+      <button type="button" class="icon" data-close="missScrim" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="sheet-note" id="missNote"></p>
+    <div class="seg" id="missSeg" role="group" aria-label="How much got done">
+      <button type="button" data-st="missed" aria-pressed="true">Not done</button>
+      <button type="button" data-st="partial" aria-pressed="false">Partly done</button>
+    </div>
+    <div class="opt-list" id="missOpts"></div>
+  </section>
+</div>
+
+<!-- Account -->
+<div class="scrim" id="acctScrim" hidden>
+  <section class="sheet" aria-labelledby="acctTitle">
+    <div class="sheet-head">
+      <h3 id="acctTitle">Sync across devices</h3>
+      <button type="button" class="icon" data-close="acctScrim" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="acctOut">
+      <p class="sheet-note">Log in to see the same programme and logs on your phone and PC. Everything is encrypted on your device before it's sent, so the server only stores scrambled data.</p>
+      <p class="sheet-note warn" id="lockedNote" hidden>Log in again to keep syncing on this device.</p>
+      <div class="seg" id="authSeg" role="group" aria-label="Log in or create account">
+        <button type="button" data-mode="login" aria-pressed="true">Log in</button>
+        <button type="button" data-mode="signup" aria-pressed="false">Create account</button>
+      </div>
+      <form class="auth" id="authForm" autocomplete="on" novalidate>
+        <div class="field"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="username" inputmode="email" maxlength="254" required></div>
+        <div class="field"><label for="authPw">Password</label><input id="authPw" type="password" autocomplete="current-password" maxlength="200" required></div>
+        <div class="field" id="pw2Field" hidden><label for="authPw2">Password again</label><input id="authPw2" type="password" autocomplete="new-password" maxlength="200"></div>
+        <p class="sheet-note warn" id="pwWarn" hidden>Your password is the encryption key, so it can't be reset. If you forget it, only a Back up file can bring your logs back.</p>
+        <p class="form-err" id="authErr" role="alert" hidden></p>
+        <button type="submit" class="primary wide" id="authGo">Log in</button>
+      </form>
+    </div>
+    <div id="acctIn" hidden>
+      <div class="acct-card">
+        <div><b id="acctEmail"></b><span id="acctState"></span></div>
+      </div>
+      <p class="sheet-note warn" id="logoutNote" hidden>Some changes haven't synced yet. Logging out now will remove them from this device.</p>
+      <div class="sheet-acts">
+        <button type="button" class="ghost" id="syncNowBtn">Sync now</button>
+        <button type="button" class="ghost danger" id="logoutBtn">Log out</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/static/data.js"></script>
+<script src="/static/plan.js"></script>
+<script src="/static/sync.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
