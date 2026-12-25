@@ -153,6 +153,7 @@
       </div>
       <ul class="drills">${drills}</ul>
       <div class="block-acts">
+        ${st !== "done" && blk.drills.length ? `<button type="button" class="primary" data-act="guide" data-block="${esc(blk.id)}">Start</button>` : ""}
         <button type="button" class="ghost" data-act="blockdone" data-block="${esc(blk.id)}">${st === "done" ? "Undo" : "All done"}</button>
         <button type="button" class="ghost" data-act="miss" data-block="${esc(blk.id)}">Didn't finish</button>
       </div>
@@ -197,6 +198,7 @@
       return commit();
     }
     if (act === "miss") return openMiss(selDate, t.dataset.block);
+    if (act === "guide") { const blk = findBlock(selDate, t.dataset.block); if (blk) startGuide(selDate, blk); return; }
     if (act === "madeup") {
       const bk = P.blockKey(t.dataset.date, t.dataset.block), prev = S.blocks[bk] || {};
       S.blocks[bk] = { ...prev, madeUp: true, t: now(prev) };
@@ -427,6 +429,89 @@
 
 
 
+
+
+  // ======================= Guided session =======================
+  // Full-screen coach for one block: timer per drill, rep counter, rest timer for gym, spoken cues, scores at the end.
+  let guide = null;
+  const SPEAK = "golfbuddy.speak";
+  const speakOn = () => localStorage.getItem(SPEAK) !== "0";
+  function say(t) { try { if (speakOn() && "speechSynthesis" in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-IE"; speechSynthesis.speak(u); } } catch (e) { /* no speech on this phone */ } }
+  function beep() {
+    try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch (e) { /* silent */ }
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { /* no vibration */ }
+  }
+  async function wake(on) {
+    try { if (on && "wakeLock" in navigator) guide.lock = await navigator.wakeLock.request("screen"); else if (!on && guide && guide.lock) { await guide.lock.release(); guide.lock = null; } } catch (e) { /* screen may sleep */ }
+  }
+  const mmss = s2 => `${Math.floor(Math.max(0, s2) / 60)}:${String(Math.max(0, s2) % 60).padStart(2, "0")}`;
+  function startGuide(date, blk) {
+    const steps = P.guideSteps(blk);
+    if (!steps.length) return;
+    guide = { date, blk, steps, i: 0, left: steps[0].secs, reps: 0, running: false, timer: null, rest: 0, scores: {}, lock: null };
+    let el = $("#guide");
+    if (!el) { el = document.createElement("div"); el.id = "guide"; el.className = "guide"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "gTitle"); document.body.appendChild(el); }
+    el.hidden = false; document.body.style.overflow = "hidden";
+    drawGuide(); say(`${blk.title}. First: ${steps[0].name}`);
+  }
+  function drawGuide() {
+    const g = guide, st = g.steps[g.i], last = g.i === g.steps.length - 1;
+    $("#guide").innerHTML = `<div class="g-top"><button type="button" class="icon" id="gClose" aria-label="Close guided session"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <span class="g-step">${esc(g.blk.title)}, drill ${g.i + 1} of ${g.steps.length}</span>
+        <button type="button" class="ghost g-voice" id="gVoice" aria-pressed="${speakOn()}">Voice ${speakOn() ? "on" : "off"}</button></div>
+      <h2 id="gTitle">${esc(st.name)}</h2>
+      <div class="g-clock" aria-live="off"><b id="gTime">${g.rest > 0 ? mmss(g.rest) : mmss(g.left)}</b><span id="gLabel">${g.rest > 0 ? "Rest" : g.running ? "Go" : "Ready"}</span></div>
+      <div class="g-ctrl">
+        <button type="button" class="ghost" id="gMinus" aria-label="One minute less">−1 min</button>
+        <button type="button" class="primary" id="gPlay">${g.running ? "Pause" : "Start"}</button>
+        <button type="button" class="ghost" id="gPlus" aria-label="One minute more">+1 min</button>
+      </div>
+      <div class="g-reps"><span>Reps</span><button type="button" class="ghost" id="gRepM" aria-label="One rep fewer">−</button><b id="gReps">${g.reps}</b><button type="button" class="primary" id="gRepP" aria-label="One more rep">+1</button></div>
+      ${st.gym ? `<div class="g-rest"><span>Rest timer</span>${[60, 90, 120, 180].map(r => `<button type="button" class="chip" data-rest="${r}">${r < 120 ? r + " s" : r / 60 + " min"}</button>`).join("")}</div>` : ""}
+      ${st.score ? `<div class="field g-score"><label for="gScore">${esc(st.score)}</label><input id="gScore" inputmode="decimal" value="${esc(g.scores[st.id] ?? "")}" placeholder="score"></div>` : ""}
+      <details class="fuel g-how"><summary>How to do it</summary><p>${esc(st.how)}</p></details>
+      <div class="g-nav">
+        <button type="button" class="ghost" id="gPrev" ${g.i === 0 ? "disabled" : ""}>Back</button>
+        <button type="button" class="primary" id="gNext">${last ? "Finish block" : "Next drill"}</button>
+      </div>`;
+    const tick = () => {
+      if (g.rest > 0) { g.rest--; if (g.rest === 0) { beep(); say("Rest over. Next set."); } }
+      else { g.left--; if (g.left === 10) say("Ten seconds"); if (g.left <= 0) { g.left = 0; stopTimer(); beep(); say(last ? "Time. Finish the block when you're ready." : `Time. Next: ${g.steps[g.i + 1].name}`); } }
+      const t = $("#gTime"); if (t) t.textContent = g.rest > 0 ? mmss(g.rest) : mmss(g.left);
+      const l = $("#gLabel"); if (l) l.textContent = g.rest > 0 ? "Rest" : g.running ? "Go" : "Ready";
+    };
+    const startTimer = () => { if (g.timer) return; g.running = true; g.timer = setInterval(tick, 1000); wake(true); };
+    const stopTimer = () => { clearInterval(g.timer); g.timer = null; g.running = false; const b = $("#gPlay"); if (b) b.textContent = "Start"; };
+    const keepScore = () => { const i = $("#gScore"); if (i) g.scores[st.id] = i.value.trim(); };
+    $("#gPlay").onclick = () => { if (g.running) stopTimer(); else { if (g.left <= 0) g.left = st.secs; startTimer(); $("#gPlay").textContent = "Pause"; } };
+    $("#gPlus").onclick = () => { g.left += 60; tick(); g.left++; };
+    $("#gMinus").onclick = () => { g.left = Math.max(0, g.left - 60); $("#gTime").textContent = mmss(g.left); };
+    $("#gRepP").onclick = () => { g.reps++; $("#gReps").textContent = g.reps; };
+    $("#gRepM").onclick = () => { g.reps = Math.max(0, g.reps - 1); $("#gReps").textContent = g.reps; };
+    $$("[data-rest]").forEach(b => b.onclick = () => { g.rest = Number(b.dataset.rest); startTimer(); $("#gPlay").textContent = "Pause"; tick(); g.rest++; });
+    $("#gVoice").onclick = () => { localStorage.setItem(SPEAK, speakOn() ? "0" : "1"); drawGuide(); };
+    $("#gPrev").onclick = () => { keepScore(); stopTimer(); g.i--; g.left = g.steps[g.i].secs; g.reps = 0; g.rest = 0; drawGuide(); };
+    $("#gNext").onclick = () => {
+      keepScore(); stopTimer();
+      if (!last) { g.i++; g.left = g.steps[g.i].secs; g.reps = 0; g.rest = 0; drawGuide(); say(g.steps[g.i].name); return; }
+      finishGuide(true);
+    };
+    $("#gClose").onclick = () => { keepScore(); stopTimer(); if (confirm("Leave the guided session? Drills you finished will be ticked.")) finishGuide(false); };
+  }
+  function finishGuide(all) {
+    const g = guide; if (!g) return;
+    clearInterval(g.timer); wake(false);
+    try { speechSynthesis.cancel(); } catch (e) { /* no speech */ }
+    const upto = all ? g.steps.length : g.i;
+    g.steps.slice(0, upto).forEach(st => { const k = P.logKey(g.date, st.id), p = S.logs[k] || {}; S.logs[k] = { ...p, done: true, ...(g.scores[st.id] ? { score: g.scores[st.id] } : {}), t: now(p) }; });
+    Object.entries(g.scores).forEach(([id, v]) => { if (!v) return; const k = P.logKey(g.date, id), p = S.logs[k] || {}; S.logs[k] = { ...p, score: v, done: true, t: now(p) }; });
+    if (all) { const bk = P.blockKey(g.date, g.blk.id); S.blocks[bk] = { status: "done", reason: null, t: now(S.blocks[bk]) }; }
+    $("#guide").hidden = true; document.body.style.overflow = "";
+    const bests = Object.keys(g.scores).map(id => ({ id, pb: P.personalBest(S, id, g.date) })).filter(x => x.pb && x.pb.isNew);
+    guide = null;
+    commit();
+    toast(bests.length ? `Block done. New best on ${P.byId[bests[0].id].name}!` : all ? "Block done" : "Progress saved");
+  }
 
   // ======================= Coach view =======================
   const SHARE_SENT = "golfbuddy.shareSent";
@@ -1397,7 +1482,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.15, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.16, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

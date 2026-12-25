@@ -836,6 +836,17 @@
     return { d1Weeks, logDays };
   }
 
+
+  // ---------- guided session ----------
+  // A block as timed steps: each drill gets its share of the block's minutes (at least 2 minutes).
+  function guideSteps(blk) {
+    const ds = blk.drills.map(id => byId[id]).filter(Boolean);
+    if (!ds.length) return [];
+    const total = ds.reduce((a, d) => a + (d.mins || 5), 0) || 1;
+    return ds.map(d => ({ id: d.id, name: d.name, how: d.how || "", score: d.score || null,
+      secs: Math.max(120, Math.round((d.mins || 5) / total * blk.mins) * 60), gym: blk.area === "gym" || blk.area === "home" }));
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -896,7 +907,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

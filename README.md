@@ -2,6 +2,15 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.16.0: guided session mode
+
+- Every block on Today has a Start button: a full-screen coach with a big timer for each drill (the block's minutes shared
+  across its drills), plus or minus a minute, a rep counter, rest timers for gym and home sessions (60 s to 3 min), the
+  drill's how-to, and a score box when the drill has one.
+- Beeps, vibration and a spoken cue when time's up ("Next: Coin start line"); voice can be turned off. Keeps the screen on.
+- Finishing ticks every drill, saves scores, marks the block done and tells you about any new best. Leaving early keeps
+  what you finished.
+
 ## v0.15.0: printable week, shortcuts, personal bests and streaks
 
 - Week, "Print this week": a one-page plan with every day's type, shift, blocks and drills, tick boxes and blanks for scores.

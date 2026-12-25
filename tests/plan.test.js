@@ -695,3 +695,14 @@ test("streaks: logged days skip rest days; D1 weeks need 3+ sessions of each cor
   for (let i = 0; i < 7; i++) { const d = P.addDays(wk, i); for (const b of P.session(s, d).blocks) s.blocks[P.blockKey(d, b.id)] = { status: "done", t: 1 }; }
   assert.equal(P.streaks(s, "2026-12-23").d1Weeks, 1);
 });
+
+// ---------------------------------------------------------------- Guided session (v0.16)
+test("guided steps share the block's minutes across its drills, at least 2 minutes each", () => {
+  const s = P.blankState(); s.profile.start = "2026-11-02"; s.profile.week = Array(7).fill("off");
+  const blk = P.session(s, "2026-12-21").blocks.find(b => b.drills.length > 1);
+  const steps = P.guideSteps(blk);
+  assert.equal(steps.length, blk.drills.length);
+  assert.ok(steps.every(x => x.secs >= 120 && x.name));
+  const total = steps.reduce((a, x) => a + x.secs, 0) / 60;
+  assert.ok(Math.abs(total - blk.mins) <= steps.length * 2, `${total} vs ${blk.mins}`);
+});
