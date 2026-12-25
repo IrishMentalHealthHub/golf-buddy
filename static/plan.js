@@ -56,6 +56,8 @@
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
       rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
       mental: { t: 0, think: "", play: "", memory: "" },
+      swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
+      weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
       events: {},    // id -> {t, name, course, date (first day), days 1-4, priority A|B|C, deleted}  // your own routine cues
       roster: null,  // Roster Buddy link: {t, origin, id, key, from, to, days{date: LD|N|AL|SD|SICK|REST}, times{date: [start, end]}, updatedAt}
     };
@@ -70,7 +72,8 @@
     out.profile.equipment.clubs = { ...b.profile.equipment.clubs, ...(((s.profile || {}).equipment || {}).clubs || {}) };
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
-    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events", "swaps"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.weather = { ...b.weather, ...((s.weather && typeof s.weather === "object") ? s.weather : {}) };
     out.mental = { ...b.mental, ...((s.mental && typeof s.mental === "object") ? s.mental : {}) };
     out.roster = normRoster(s.roster);
     return out;
@@ -93,6 +96,8 @@
       blocks: mergeMap(a.blocks, b.blocks),
       rounds: mergeMap(a.rounds, b.rounds),
       events: mergeMap(a.events, b.events),
+      swaps: mergeMap(a.swaps, b.swaps),
+      weather: (b.weather.t || 0) > (a.weather.t || 0) ? b.weather : a.weather,
       mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
     };
@@ -100,7 +105,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events)]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather]);
   }
 
 
@@ -301,7 +306,8 @@
   // ---------- drill picking ----------
   function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function pick(areas, mins, stage, seed, where) {
-    let pool = G.DRILLS.filter(d => areas.includes(d.area) && d.mins <= Math.max(mins, 15) && (!where || d.where === where || d.where === "any"));
+    let pool = G.DRILLS.filter(d => areas.includes(d.area) && d.mins <= Math.max(mins, 15) && (!where || d.where === where || d.where === "any")
+      && (!d.indoor || where === "home"));   // indoor fallbacks only on bad-weather swaps
     if (!pool.length) return [];
     const rot = list => { const st = hash(seed) % (list.length || 1); return list.map((_, i) => list[(st + i) % list.length]); };
     const ordered = [...rot(pool.filter(d => d.stage === stage || d.stage === "both")), ...rot(pool.filter(d => d.stage !== stage && d.stage !== "both"))];
@@ -340,6 +346,26 @@
   const NAMES = { wedges: "Wedges", irons: "Irons", long: "Long game", strike: "Strike + low point", putting: "Putting", short: "Chipping & pitching" };
   const WHERE = { strike: "range", putting: "green", short: null, wedges: "range", irons: "range", long: "range" };
 
+
+  // ---------- bad-weather swap ----------
+  const OUTDOOR = ["strike", "putting", "short", "wedges", "irons", "long", "course"];
+  const weatherPlace = s => (s.weather && s.weather.place) || G.WEATHER.place;
+  const weatherLimits = s => ({ ...G.WEATHER.limits, ...((s.weather && s.weather.limits) || {}) });
+  function indoorSwap(s, date, sess) {
+    const sw = s.swaps && s.swaps[date];
+    if (!sw || !sw.on) return sess;
+    let changed = 0;
+    const blocks = sess.blocks.map(b => {
+      if (!OUTDOOR.includes(b.area)) return b;
+      changed++;
+      const mins = Math.min(b.mins, 30);   // indoor work is shorter: quality over volume
+      if (b.area === "course") return { ...b, title: "Course plan and imagery (indoors)", mins: 20, drills: ["decade", "imagery"], swapped: true };
+      const drills = pick([b.area], mins, "both", date + "in" + b.id, "home");
+      return { ...b, title: `${b.title} (indoors)`, mins, drills: drills.length ? drills : ["imagery"], swapped: true };
+    });
+    return changed ? finish({ ...sess, blocks, swapped: true }) : sess;
+  }
+
   // ---------- tournaments ----------
   function eventList(s) {
     return Object.entries(s.events || {}).filter(([, e]) => e && !e.deleted && e.date && e.name)
@@ -368,9 +394,10 @@
   const GOLF_AREAS = ["strike", "putting", "short", "wedges", "irons", "long", "course"];
   function session(s, date) {
     s = normState(s);
-    const sess = buildSession(s, date);
-    if (sess.preStart) return sess;
+    const sess0 = buildSession(s, date);
+    if (sess0.preStart) return sess0;
     const ctx = eventContext(s, date);
+    const sess = ctx && ctx.kind === "event" ? sess0 : indoorSwap(s, date, sess0);
     if (!ctx) return sess;
     const e = ctx.ev, T = G.TAPER[e.priority];
     if (ctx.kind === "event") {
@@ -699,7 +726,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

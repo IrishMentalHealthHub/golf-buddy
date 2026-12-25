@@ -2,6 +2,17 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.7.0: weather check
+
+- Forecast for your place (Castleknock by default; change it in Profile, Weather) from Open-Meteo, free with no account,
+  cached for an hour. Practice hours (8am to 8pm) are what count.
+- Today shows the forecast. If it's past your limits (wind 35 km/h, gusts 60 km/h, 4 mm of rain likely, frost at 1°C or
+  below in the morning, or any thunderstorm), it offers to swap outdoor golf for indoor work: carpet putting, low-point
+  brushes, wedge clock rehearsal, shape rehearsal, tee-shot imagery, soft-ball chipping, course planning. Gym, speed and
+  home work stay. Undo any time. Never on tournament days.
+- A breezy day (20 km/h or more) gets a tip to practise knock-downs instead.
+- Week rows show each day's weather. Limits are yours to change in Profile.
+
 ## v0.6.0: tournaments, peaking and tapering
 
 - Play, Events: add a tournament (name, course, first day, 1–4 days, and how big it is).

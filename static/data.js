@@ -30,6 +30,8 @@
     scratchStats: { label: "Golf Monthly / Shot Scope: the stats behind a scratch golfer", url: "https://www.golfmonthly.com/features/the-stats-behind-a-scratch-golfer" },
     bosquet: { label: "Bosquet et al. 2007: tapering meta-analysis", url: "https://pubmed.ncbi.nlm.nih.gov/17762369/" },
     taper2023: { label: "Wang et al. 2023: tapering meta-analysis (PLOS One)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/" },
+    openMeteo: { label: "Weather data by Open-Meteo.com", url: "https://open-meteo.com/" },
+    pettlep: { label: "PETTLEP imagery + practice study", url: "https://etds.lib.ntnu.edu.tw/thesis/detail/567a46fb65b879e813f14c457662536a" },
     decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
     hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
     callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
@@ -198,6 +200,27 @@
       how: "No technique work. A few chips to different pins, then lag putts and short putts until the pace feels right. Finish with 10 short putts holed in a row.",
       score: null, src: SRC.bosquet }),
 
+    // Indoor fallbacks for bad-weather days (where: "home").
+    D({ id: "in-gate", name: "Carpet gate putts", area: "putting", where: "home", mins: 15, stage: "both", indoor: true,
+      how: "Two tees (or coins) just wider than the putter head, a ball's width in front of the ball. 20 putts of 4–6 ft on carpet or a mat, through the gate without touching.",
+      score: "Clean through the gate out of 20", src: SRC.tigerGate }),
+    D({ id: "in-3ft", name: "Mat 3-footer streak", area: "putting", where: "home", mins: 10, stage: "both", indoor: true,
+      how: "On a putting mat or to a cup or glass on its side: hole 3-footers in a row with your full routine. Restart on a miss.", score: "Best streak", src: SRC.tigerGate }),
+    D({ id: "in-low", name: "Towel low-point brushes", area: "strike", where: "home", mins: 10, stage: "both", indoor: true,
+      how: "No ball. Lay a towel or line on a mat; make half swings with a wedge so the club brushes the mat on the target side of the line. 30 reps, slow then normal speed.",
+      score: "Brushes past the line out of 30", src: SRC.lineDrill }),
+    D({ id: "in-clock", name: "Wedge clock rehearsal", area: "wedges", where: "home", mins: 10, stage: "both", indoor: true,
+      how: "In front of a mirror or window: 10 swings each to your 7:30, 9:00 and 10:30 backswing lengths with the same tempo. Then close your eyes and feel each length.",
+      score: null, src: SRC.pettlep }),
+    D({ id: "in-shape", name: "Shape rehearsal (slow motion)", area: "irons", where: "home", mins: 10, stage: "both", indoor: true,
+      how: "Slow-motion swings with a mid iron: set the face and path for a draw, then a cut, holding the finish. Picture each ball flight to a real target as you go.",
+      score: null, src: SRC.face }),
+    D({ id: "in-tee", name: "Tee-shot imagery", area: "long", where: "home", mins: 10, stage: "both", indoor: true,
+      how: "Holding your driver in your stance, see and feel 10 tee shots on holes you know: target, shape, landing spot. Then make the swing at full speed without a ball.",
+      score: null, src: SRC.pettlep }),
+    D({ id: "in-chip", name: "Soft-ball chipping", area: "short", where: "home", mins: 15, stage: "both", indoor: true,
+      how: "With foam or soft balls, chip into a basket, chair or cushion from 3–5 yards using different clubs. Pick a landing spot every time.",
+      score: "In the target out of 20", src: SRC.pettlep }),
     D({ id: "warmup", name: "D1 pre-round warm-up", area: "mental", where: "course", mins: 60, stage: "both",
       how: "Arrive about an hour early. Light mobility, wedges up to driver, short putts and long lag putts only, just a handful of drivers.",
       score: null, src: SRC.hjgt }),
@@ -445,6 +468,15 @@
     src: [SRC.bosquet, SRC.taper2023],
   };
 
+
+  // Weather: when an outdoor block is worth swapping. Your own limits in Profile override these.
+  const WEATHER = {
+    place: { name: "Castleknock", lat: 53.372, lon: -6.41 },
+    limits: { wind: 35, gust: 60, rain: 4, frost: 1 },      // km/h sustained, km/h gusts, mm in daylight, °C at 8–10am
+    practiceWind: 20,                                       // above this, still go: practise flighting it down
+    src: [SRC.openMeteo],
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -484,7 +516,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

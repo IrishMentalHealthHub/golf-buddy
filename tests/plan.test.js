@@ -503,3 +503,60 @@ test("tournament on a work or night day keeps the plan with a warning; events sy
   assert.equal(P.eventList(m).length, 0);
   assert.equal(P.eventContext(m, "2027-03-18"), null);
 });
+
+// ---------------------------------------------------------------- Weather (v0.7)
+const W = require("../static/weather.js");
+function hourly(date, f) {
+  const H = { time: [], temperature_2m: [], precipitation_probability: [], precipitation: [], weather_code: [], wind_speed_10m: [], wind_gusts_10m: [] };
+  for (let h = 0; h < 24; h++) {
+    const v = { temp: 8, prob: 0, rain: 0, code: 1, wind: 10, gust: 18, ...f(h) };
+    H.time.push(`${date}T${String(h).padStart(2, "0")}:00`); H.temperature_2m.push(v.temp); H.precipitation_probability.push(v.prob);
+    H.precipitation.push(v.rain); H.weather_code.push(v.code); H.wind_speed_10m.push(v.wind); H.wind_gusts_10m.push(v.gust);
+  }
+  return { hourly: H };
+}
+const L = G.WEATHER.limits;
+
+test("weather: daylight summary ignores night-time rain and wind", () => {
+  const d = W.summarise(hourly("2027-01-05", h => h < 6 ? { rain: 5, wind: 60, prob: 90 } : {}))["2027-01-05"];
+  assert.equal(d.rain, 0); assert.equal(d.wind, 10);
+  assert.equal(W.judge(d, L, 20).level, "ok");
+});
+
+test("weather: rain, wind, gusts, frost and thunder trigger the swap offer; a breeze is wind practice", () => {
+  const j = f => W.judge(W.summarise(hourly("2027-01-05", f))["2027-01-05"], L, 20);
+  assert.equal(j(h => h >= 9 && h <= 12 ? { rain: 1.5, prob: 80 } : {}).level, "swap");
+  assert.equal(j(h => h >= 9 && h <= 12 ? { rain: 1.5, prob: 30 } : {}).level, "ok");     // unlikely rain
+  assert.equal(j(h => h === 14 ? { wind: 40 } : {}).level, "swap");
+  assert.equal(j(h => h === 14 ? { gust: 70 } : {}).level, "swap");
+  assert.equal(j(h => h === 9 ? { temp: 0 } : {}).level, "swap");
+  const th = j(h => h === 15 ? { code: 95 } : {});
+  assert.equal(th.level, "swap"); assert.equal(th.safety, true);
+  assert.equal(j(h => h === 14 ? { wind: 25 } : {}).level, "wind");
+  assert.equal(W.judge(W.summarise(hourly("2027-01-05", h => h === 14 ? { wind: 40 } : {}))["2027-01-05"], { ...L, wind: 45 }, 20).level, "wind");
+});
+
+test("indoor swap replaces outdoor golf with indoor drills and leaves gym and speed alone", () => {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  s.profile.week = Array(7).fill("off");
+  const d = "2026-12-21";
+  const before = P.session(s, d);
+  assert.ok(!before.blocks.some(b => b.drills.some(id => P.byId[id].indoor)), "no indoor drills on a normal day");
+  s.swaps[d] = { on: true, t: 1 };
+  const after = P.session(s, d);
+  assert.ok(after.swapped);
+  for (const b of after.blocks) {
+    if (P.OUTDOOR.includes(b.area)) assert.ok(b.drills.every(id => P.byId[id].where !== "range" && P.byId[id].where !== "green" && P.byId[id].where !== "course"), b.title);
+  }
+  const keep = x => x.blocks.filter(b => ["gym", "home", "speed"].includes(b.area)).map(b => b.id + b.mins);
+  assert.deepEqual(keep(after), keep(before));
+  s.swaps[d] = { on: false, t: 2 };
+  assert.ok(!P.session(s, d).swapped);
+});
+
+test("tournament days are never swapped indoors", () => {
+  const s = withEvent({ name: "Open", date: "2027-03-20", days: 1, priority: "C" });
+  s.swaps["2027-03-20"] = { on: true, t: 1 };
+  assert.ok(!P.session(s, "2027-03-20").swapped);
+});

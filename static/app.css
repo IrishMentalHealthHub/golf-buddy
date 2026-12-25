@@ -338,3 +338,11 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .opt-radio input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--green); }
 .opt-radio b { display: block; }
 .opt-radio span span { display: block; font-size: 13.5px; color: var(--ink2); }
+
+/* ---------- weather (v0.7) ---------- */
+.wx-line { margin: -4px 0 12px; color: var(--ink2); }
+.wx-card[data-k="swap"] { border-color: #9cb8cf; background: #f1f6fa; }
+.wx-card[data-k="wind"] { border-color: #c3d7e6; }
+.wx-card ul { margin: 4px 0 12px; padding-left: 18px; color: var(--ink2); }
+.pair2 { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.pair2 input { width: 100%; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 11px 12px; }

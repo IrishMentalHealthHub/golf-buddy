@@ -99,7 +99,7 @@
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
     const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
     const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
-    el.innerHTML = head + eventBanner(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
+    el.innerHTML = head + eventBanner(sess) + weatherCard(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
   }
 
   // ---- scorecard pieces ----
@@ -170,6 +170,11 @@
     if (act === "type") return openType(selDate);
     if (act === "jump") { const el2 = document.getElementById("blk-" + t.dataset.block); if (el2) el2.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
     if (act === "today") { selDate = todayISO(); return render(); }
+    if (act === "swap" || act === "unswap") {
+      S.swaps[selDate] = { on: act === "swap", t: now(S.swaps[selDate]) };
+      commit();
+      return toast(act === "swap" ? "Swapped to indoor work for today" : "Back to the outdoor plan");
+    }
     if (act === "drill") return openDrill(t.dataset.drill);
     if (act === "checkin") return saveCheckin();
     if (act === "tick") {
@@ -255,7 +260,7 @@
       return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
         <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
-          <span>${esc(eventWord(d))}${esc(rosterWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
+          <span>${esc(eventWord(d))}${esc(rosterWord(d))}${esc(wxWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
@@ -378,6 +383,78 @@
 
 
 
+
+
+  // ======================= Weather =======================
+  let wxDays = (GBWeather.cached() || {}).days || null, wxFinds = [], wxBusy = false;
+  async function loadWeather(force) {
+    const days = await GBWeather.load(P.weatherPlace(S), force);
+    if (!days) return;
+    wxDays = days;
+    if (view === "today" || view === "week") render();
+  }
+  const wxJudge = date => wxDays && wxDays[date] ? GBWeather.judge(wxDays[date], P.weatherLimits(S), G.WEATHER.practiceWind) : null;
+  function wxWord(date) {
+    const d = wxDays && wxDays[date];
+    if (!d) return "";
+    const j = wxJudge(date);
+    return ` ${GBWeather.short(d)}${j && j.level === "swap" ? " (bad weather)" : ""}.`;
+  }
+  function weatherCard(sess) {
+    if (sess.event && sess.event.kind === "event") return "";
+    const d = wxDays && wxDays[selDate];
+    const sw = S.swaps[selDate] && S.swaps[selDate].on;
+    const outdoor = sess.blocks.some(b => P.OUTDOOR.includes(b.area));
+    if (!d) return sw ? `<div class="card wx-card"><p><b>Swapped to indoor work.</b> <button type="button" class="link-btn" data-act="unswap">Undo</button></p></div>` : "";
+    const j = wxJudge(selDate);
+    const place = P.weatherPlace(S).name;
+    const line = `${d.tMax != null ? Math.round(d.tMax) + "°C" : ""}${d.rain >= 0.5 ? `, ${d.rain} mm of rain` : ", dry"}${`, wind up to ${d.wind} km/h`}${d.gust >= 40 ? ` (gusts ${d.gust})` : ""}`;
+    if (sw) return `<div class="card wx-card" data-k="swap"><h3>Indoor day</h3><p class="small">${esc(place)}: ${esc(line)}.</p>
+      <p>Outdoor blocks are swapped for indoor work.</p><button type="button" class="ghost" data-act="unswap">Undo, train outside</button></div>`;
+    if (j.level === "swap" && outdoor) return `<div class="card wx-card" data-k="swap"><h3>${j.safety ? "Stay off the course" : "Poor weather for practice"}</h3>
+      <p class="small">${esc(place)}: ${esc(line)}.</p><ul class="small">${j.why.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <button type="button" class="primary wide" data-act="swap">Swap outdoor blocks for indoor work</button>
+      <p class="small muted">Gym, speed and home work stay as planned. You can undo it.</p></div>`;
+    if (j.level === "wind" && outdoor) return `<div class="card wx-card" data-k="wind"><p><b>Windy but playable.</b> ${esc(line)}. Hit some knock-down shots and play for the wind: it's practice for real rounds.</p></div>`;
+    return `<p class="wx-line small">${esc(place)}: ${esc(line)}.</p>`;
+  }
+  function weatherSettingsHTML() {
+    const pl = P.weatherPlace(S), L = P.weatherLimits(S);
+    return `<div class="card"><h3>Weather</h3>
+      <p class="small">Forecast for <b>${esc(pl.name)}</b>. When it's beyond your limits, Today offers to swap outdoor practice for indoor work.</p>
+      <div class="field"><label for="wxFind">Change place</label><span class="pair2"><input id="wxFind" type="text" autocomplete="off" placeholder="Town or course"><button type="button" class="ghost" id="wxGo" ${wxBusy ? "disabled" : ""}>Find</button></span></div>
+      ${wxFinds.length ? `<div class="opt-list">${wxFinds.map((f, i) => `<button type="button" class="opt" data-wxi="${i}"><b>${esc(f.name)}</b></button>`).join("")}</div>` : ""}
+      <div class="grid2">
+        <div class="field"><label for="wxWind">Wind limit (km/h)</label><input id="wxWind" type="number" inputmode="numeric" min="10" max="80" value="${L.wind}"></div>
+        <div class="field"><label for="wxGust">Gust limit (km/h)</label><input id="wxGust" type="number" inputmode="numeric" min="20" max="120" value="${L.gust}"></div>
+        <div class="field"><label for="wxRain">Rain limit (mm in the day)</label><input id="wxRain" type="number" inputmode="decimal" min="0" max="50" step="0.5" value="${L.rain}"></div>
+        <div class="field"><label for="wxFrost">Frost below (°C, morning)</label><input id="wxFrost" type="number" inputmode="decimal" min="-5" max="5" step="0.5" value="${L.frost}"></div>
+      </div>
+      <p class="small muted">Thunderstorms always trigger the offer. <a href="${G.WEATHER.src[0].url}" target="_blank" rel="noopener">${esc(G.WEATHER.src[0].label)}</a></p>
+    </div>`;
+  }
+  function bindWeatherSettings() {
+    $("#wxGo").onclick = async () => {
+      const q = $("#wxFind").value.trim();
+      if (q.length < 2) return;
+      wxBusy = true;
+      try { wxFinds = await GBWeather.findPlace(q); if (!wxFinds.length) toast("No place found with that name"); }
+      catch (e) { toast("Couldn't search right now. Try again later."); }
+      wxBusy = false; renderProfile();
+    };
+    $$("[data-wxi]").forEach(b => b.onclick = () => {
+      const f = wxFinds[Number(b.dataset.wxi)];
+      S.weather = { ...S.weather, place: f, t: now(S.weather) };
+      wxFinds = []; commit(); toast(`Forecast now for ${f.name}`); loadWeather(true);
+    });
+    const lim = () => {
+      const v = (id, lo, hi, def) => { const n = Number($(id).value); return Number.isFinite(n) && $(id).value !== "" ? Math.min(hi, Math.max(lo, n)) : def; };
+      const D = G.WEATHER.limits;
+      S.weather = { ...S.weather, limits: { wind: v("#wxWind", 10, 80, D.wind), gust: v("#wxGust", 20, 120, D.gust), rain: v("#wxRain", 0, 50, D.rain), frost: v("#wxFrost", -5, 5, D.frost) }, t: now(S.weather) };
+      saveLocal(); markDirty();
+    };
+    ["#wxWind", "#wxGust", "#wxRain", "#wxFrost"].forEach(id => $(id).onchange = lim);
+  }
 
   // ======================= Play: rounds + mental =======================
   let playTab = "rounds", editing = null;   // editing: null, "new" or a round id
@@ -880,6 +957,7 @@
     const el = $("#view-profile"), p = S.profile, eq = p.equipment;
     el.innerHTML = `<h2 class="view-title">Profile</h2>
       ${rosterCardHTML()}
+      ${weatherSettingsHTML()}
       <div class="card"><h3>Programme</h3>
         <div class="field"><label for="pfStart">Start date (baseline week begins here)</label><input type="date" id="pfStart" value="${esc(p.start || "")}"></div>
         <p class="small">${S.roster && S.roster.id ? "Usual week (used for days your roster doesn't cover yet):" : "Usual week (your roster replaces this once Roster Buddy is linked):"}</p>
@@ -904,7 +982,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.6, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.7, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -912,6 +990,7 @@
     $("#pfBands").onchange = e => setProfile(pp => { pp.equipment.bands = e.target.value.trim(); });
     $$("#view-profile [data-club]").forEach(i => i.onchange = () => setProfile(pp => { pp.equipment.clubs[i.dataset.club] = i.value.replace(/[^\d]/g, ""); }));
     bindRosterCard();
+    bindWeatherSettings();
     $("#exportBtn").onclick = exportData;
     $("#importBtn").onclick = () => $("#importFile").click();
     $("#importFile").onchange = importData;
@@ -1090,7 +1169,7 @@
     closeSheet("acctScrim"); setSync("local"); render();
     toast("Logged out. Your programme is safe in your account.");
   };
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { syncNow(); rosterAuto(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { syncNow(); rosterAuto(); loadWeather(false); } });
   window.addEventListener("online", () => syncNow());
   window.addEventListener("focus", () => syncNow());
   async function startSync() {
@@ -1107,5 +1186,6 @@
   show("today");
   startSync();
   rosterAuto();
+  loadWeather(false);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();
