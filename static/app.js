@@ -48,6 +48,7 @@
     if (view === "today") renderToday();
     else if (view === "week") renderWeek();
     else if (view === "library") renderLibrary();
+    else if (view === "stats") renderStats();
     else if (view === "profile") renderProfile();
   }
 
@@ -374,6 +375,141 @@
   });
 
 
+
+  // ======================= Stats =======================
+  let statsOffset = 0;   // 0 = this programme week, -1 = last week, ...
+  const shortDate = iso => fmt(iso, { day: "numeric", month: "short" });
+  const hm = m => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60 ? (m % 60) + "m" : ""}` : `${m}m`).trim();
+  const STAT_TESTS = ["t-strike", "t-putt", "t-lag", "t-upd", "t-combine", "t-bunker", "t-fairway", "t-windows", "t-21", "t-qual",
+    "t-speed", "t-vforce", "t-cmj", "t-throw", "t-chest", "t-hang", "t-mob", "t-round"];
+
+  function renderStats() {
+    const el = $("#view-stats");
+    if (!S.profile.start) { el.innerHTML = `<h2 class="view-title">Stats</h2><p class="view-sub">Set a start date in Profile and your results show up here.</p>`; return; }
+    const today = todayISO();
+    const curW = P.weekIndex(S, today);
+    const w = Math.max(0, Math.min(curW, curW + statsOffset));
+    const date = P.addDays(S.profile.start, w * 7);
+    const r = P.weekReview(S, date, today);
+    el.innerHTML = `<h2 class="view-title">Stats</h2>
+      <p class="view-sub">Your week, your levels, and every test against scratch and tour numbers.</p>
+      ${reviewHTML(r, w, curW)}
+      ${levelBarsHTML()}
+      ${chartsHTML()}
+      ${consistencyHTML(today)}`;
+    $("#rvPrev").onclick = () => { statsOffset--; renderStats(); };
+    $("#rvNext").onclick = () => { statsOffset++; renderStats(); };
+    $$(".chart .hit").forEach(c => c.onclick = () => {
+      const cap = c.closest(".chart-card").querySelector(".chart-cap");
+      cap.textContent = `${shortDate(c.dataset.d)}: ${c.dataset.v}`;
+    });
+  }
+
+  function reviewHTML(r, w, curW) {
+    const sess0 = P.session(S, r.from);
+    const finished = r.upcoming === 0;
+    const title = w === curW ? (finished ? "This week" : "This week so far") : w === curW - 1 ? "Last week" : `Week of ${shortDate(r.from)}`;
+    const reasons = Object.entries(r.reasons).sort((a, b) => b[1] - a[1]);
+    const area = { strike: "Strike", putting: "Putting", short: "Short game", gym: "Gym" };
+    const d1 = ["strike", "putting", "short", "gym"].filter(a => r.areas[a]).map(a => {
+      const x = r.areas[a], n = Math.round(x.done * 10) / 10, plannedTxt = x.planned;
+      return `<div class="meter-row"><span>${area[a]}</span>
+        <span class="meter" role="img" aria-label="${n} of 3">${[0, 1, 2].map(i => `<i data-on="${n >= i + 1 ? "1" : n > i ? "half" : "0"}"></i>`).join("")}</span>
+        <b>${n} of 3</b><em>${plannedTxt} planned</em></div>`;
+    }).join("");
+    const next = r.next.session;
+    const weakest = r.weakest ? (G.AREAS[r.weakest] || r.weakest) : null;
+    return `<div class="card review">
+      <div class="week-nav">
+        <button type="button" id="rvPrev" aria-label="Earlier week" ${w <= 0 ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div><b>${esc(title)}</b><span class="small muted">${esc(shortDate(r.from))} to ${esc(shortDate(r.to))}. ${esc(blockLine(sess0))}</span></div>
+        <button type="button" id="rvNext" aria-label="Later week" ${w >= curW ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      ${r.pct == null ? `<p class="muted">Nothing due yet this week.</p>` : `
+      <div class="hero"><b>${r.pct}%</b><span>of the work due so far is done</span></div>
+      <p class="tally">${r.done} done, ${r.partial} part-done, ${r.missed} missed${r.open ? `, ${r.open} not logged` : ""}${r.upcoming ? `. ${r.upcoming} still to come` : ""}.</p>
+      <p class="small">Trained about ${hm(r.minsDone)} of ${hm(r.minsPlanned)} planned${r.readiness != null ? `. Average check-in ${r.readiness} out of 10` : ""}${r.workDays || r.nights ? `. ${r.workDays} work day${r.workDays === 1 ? "" : "s"}, ${r.nights} night${r.nights === 1 ? "" : "s"}` : ""}.</p>`}
+      ${d1 ? `<h4>D1 minimum: three times a week</h4>${d1}` : ""}
+      ${reasons.length ? `<h4>Why work was missed</h4><p class="small">${reasons.map(([k, n]) => `${esc(P.REASONS[k] || k)} (${n})`).join(", ")}.</p>` : ""}
+      ${r.tests.length ? `<h4>Tests this week</h4><ul class="test-list">${r.tests.map(t => `<li><span>${esc(t.label)}</span><b>${esc(t.score)}</b><em data-up="${t.better == null || t.same ? "" : t.better ? "1" : "0"}">${t.prev == null ? "first result" : t.same ? "same as last time" : (t.better ? "better than " : "worse than ") + esc(t.prev)}</em></li>`).join("")}</ul>` : ""}
+      ${finished || w === curW ? `<h4>Next week</h4><p class="small">${esc(blockLine(next))}.${r.next.tests.length ? ` Testing week: ${r.next.tests.length} tests spread over your days off.` : ""}${weakest ? ` Weakest area right now: ${esc(weakest)}, so it gets extra time first.` : " Your first testing week sets your levels and steers the plan."}${r.lowAreas.length ? ` Get ${r.lowAreas.map(a => area[a].toLowerCase()).join(" and ")} to three sessions.` : ""}</p>` : ""}
+    </div>`;
+  }
+
+  function levelBarsHTML() {
+    const lv = P.levels(S);
+    return `<div class="card"><h3>Your levels</h3><p class="small">Set by testing-week results. One pass moves you up; you only drop after missing your level twice running.</p>
+      ${G.LEVELS.map(L => { const x = lv[L.area]; const n = x.level || 0;
+        return `<div class="lvl-row"><div><b>${esc(L.label)}</b><span>${x.level == null ? "Not tested yet" : `${x.level ? "Level " + x.level : "Below level 1"}. Last ${esc(x.last.score)} (${esc(shortDate(x.last.date))})`}</span></div>
+          <span class="lvl-bar" role="img" aria-label="Level ${n} of 4">${[1, 2, 3, 4].map(i => `<i data-on="${n >= i ? 1 : 0}"></i>`).join("")}</span>
+          <em>${x.level == null ? "" : x.next == null ? "Top level" : `Next ${L.better === "low" ? "≤" : "≥"} ${x.next}`}</em></div>`; }).join("")}
+    </div>`;
+  }
+
+  // One test: your results as a line, with scratch and tour as labelled reference lines.
+  function chartSVG(test, h, L, B) {
+    const W = 320, H = 150, pl = 34, pr = 70, pt = 14, pb = 24;
+    const vals = h.map(x => x.score);
+    const refs = [];
+    if (B && B.scratch != null) refs.push({ k: "Scratch", v: B.scratch });
+    if (B && B.tour != null) refs.push({ k: "Tour", v: B.tour });
+    let lo = Math.min(...vals, ...refs.map(r => r.v)), hi = Math.max(...vals, ...refs.map(r => r.v));
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+    const y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+    const n = h.length;
+    const x = i => n === 1 ? pl + (W - pl - pr) / 2 : pl + i * (W - pl - pr) / (n - 1);
+    const dp = hi - lo > 6 ? 0 : 1, rnd = v => Math.round(v * 10 ** dp) / 10 ** dp;
+    const ticks = [...new Set([lo + pad, (lo + hi) / 2, hi - pad].map(rnd))];
+    const path = h.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.score).toFixed(1)}`).join("");
+    // keep the two reference labels apart
+    const ry = refs.map(r => ({ ...r, y: y(r.v) }));
+    if (ry.length === 2 && Math.abs(ry[0].y - ry[1].y) < 13) { const m = (ry[0].y + ry[1].y) / 2, up = ry[0].y < ry[1].y ? 0 : 1; ry[up].ly = m - 7; ry[1 - up].ly = m + 7; }
+    const last = h[n - 1];
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L)} results: ${h.map(p => `${shortDate(p.date)} ${p.score}`).join(", ")}">
+      ${ticks.map(t => `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${y(t)}" y2="${y(t)}"/><text class="tick" x="${pl - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join("")}
+      ${ry.map(r => `<line class="ref ref-${r.k.toLowerCase()}" x1="${pl}" x2="${W - pr + 4}" y1="${r.y}" y2="${r.y}"/><text class="ref-lbl" x="${W - pr + 8}" y="${(r.ly || r.y) + 4}">${r.k} ${r.v}</text>`).join("")}
+      ${n > 1 ? `<path class="line" d="${path}"/>` : ""}
+      ${h.map((p, i) => `<circle class="dot" cx="${x(i)}" cy="${y(p.score)}" r="4.5"/><circle class="hit" cx="${x(i)}" cy="${y(p.score)}" r="16" data-d="${p.date}" data-v="${p.score}" tabindex="0"><title>${shortDate(p.date)}: ${p.score}</title></circle>`).join("")}
+      <text class="val" x="${x(n - 1)}" y="${y(last.score) - 10}" text-anchor="middle">${last.score}</text>
+      <text class="tick" x="${pl}" y="${H - 6}">${shortDate(h[0].date)}</text>
+      ${n > 1 ? `<text class="tick" x="${W - pr}" y="${H - 6}" text-anchor="end">${shortDate(last.date)}</text>` : ""}
+    </svg>`;
+  }
+
+  function chartsHTML() {
+    const lvByTest = Object.fromEntries(G.LEVELS.map(L => [L.test, L]));
+    const done = [], todo = [];
+    for (const t of STAT_TESTS) {
+      const d = P.byId[t]; if (!d || d.score == null) continue;
+      const h = P.history(S, t);
+      (h.length ? done : todo).push({ t, d, h });
+    }
+    const cards = done.map(({ t, d, h }) => {
+      const B = G.BENCH[t], L = lvByTest[t];
+      const low = (L && L.better === "low") || d.better === "low";
+      return `<div class="card chart-card"><h3>${esc(d.name)}</h3>
+        <p class="small muted">${esc(d.score)}${low ? ". Lower is better" : ""}</p>
+        ${chartSVG(t, h, d.name, B)}
+        <p class="chart-cap small" aria-live="polite">Tap a point to see it.</p>
+        <div class="hist">${h.slice().reverse().map(p => `<span>${esc(shortDate(p.date))}: ${esc(p.score)}</span>`).join("")}</div>
+        ${B ? `<p class="small muted src">${B.estimate ? "Estimate. " : ""}<a href="${esc(B.url)}" target="_blank" rel="noopener">${esc(B.src)}</a></p>` : ""}
+      </div>`;
+    }).join("");
+    const curW = P.weekIndex(S, todayISO());
+    let nextTest = null;
+    for (let w = Math.max(0, curW); w < curW + 60; w++) if (w === 0 || P.isTestWeek(w)) { nextTest = P.addDays(S.profile.start, w * 7); break; }
+    return `${cards ? `<h3 class="sec-title">Tests</h3>${cards}` : ""}
+      ${todo.length ? `<div class="card"><h3>Not tested yet</h3><p class="small">${nextTest ? `Next testing week starts ${esc(fmt(nextTest))}. ` : ""}Results show up here as charts, with scratch and tour lines where there's a published number.</p>
+        <p class="small muted">${todo.map(x => esc(x.d.name)).join(", ")}.</p></div>` : ""}`;
+  }
+
+  function consistencyHTML(today) {
+    const c28 = P.completion(S, today, 28), c7 = P.completion(S, today, 7);
+    if (c28 == null) return "";
+    return `<div class="card"><h3>Consistency</h3><p class="small">Planned work done: ${c7 ?? 0}% over the last 7 days, ${c28}% over the last 28. Missed days carry over or ease off, so a steady week beats a big one.</p></div>`;
+  }
+
   // ======================= Roster Buddy link =======================
   const RCHECK = "golfbuddy.rosterChecked";
   let rosterState = { busy: false, error: "" };
@@ -484,7 +620,6 @@
         <p class="small">${S.roster && S.roster.id ? "Usual week (used for days your roster doesn't cover yet):" : "Usual week (your roster replaces this once Roster Buddy is linked):"}</p>
         ${patternHTML("pf")}
       </div>
-      ${levelsHTML()}
       ${yearHTML()}
       <div class="card"><h3>Starting profile</h3><p>What's going wrong now and the first focus for each area.</p>
         ${p.goals.map(g => `<div class="goal"><b>${esc(g.area)}</b><span>${esc(g.issue)}</span><em>→ ${esc(g.focus)}</em></div>`).join("")}
@@ -504,7 +639,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.3, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.4, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

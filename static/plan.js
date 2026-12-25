@@ -521,11 +521,68 @@
     return planned ? Math.round((done / planned) * 100) : null;
   }
 
+
+  // ---------- weekly review ----------
+  // One programme week: what was planned, what got done, why things were missed, and what comes next.
+  const D1_AREAS = ["strike", "putting", "short", "gym"];
+  function weekReview(s, date, today) {
+    s = normState(s);
+    const from = weekStart(s, date), to = addDays(from, 6);
+    const r = { from, to, week: weekIndex(s, from), planned: 0, done: 0, partial: 0, missed: 0, open: 0, upcoming: 0,
+      minsPlanned: 0, minsDone: 0, reasons: {}, areas: {}, days: [], tests: [], readiness: null, nights: 0, workDays: 0 };
+    const reads = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(from, i);
+      const sess = session(s, d);
+      if (sess.preStart) continue;
+      if (sess.type === "night") r.nights++;
+      if (sess.type === "work") r.workDays++;
+      const rd = readiness(s.checkins[d]);
+      if (rd != null) reads.push(rd);
+      for (const b of sess.blocks) {
+        const a = b.area === "home" ? "gym" : b.area;
+        r.areas[a] = r.areas[a] || { planned: 0, done: 0 };
+        r.areas[a].planned++;
+        r.planned++;
+        r.minsPlanned += b.mins || 0;
+        if (d > today) { r.upcoming++; continue; }
+        const st = blockStatus(s, d, b);
+        const rec = s.blocks[blockKey(d, b.id)];
+        if (st === "done") { r.done++; r.minsDone += b.mins || 0; r.areas[a].done++; }
+        else if (st === "partial") { r.partial++; r.minsDone += Math.round((b.mins || 0) / 2); r.areas[a].done += 0.5; }
+        else if (st === "missed") r.missed++;
+        else r.open++;
+        if (rec && rec.reason && (st === "missed" || st === "partial")) r.reasons[rec.reason] = (r.reasons[rec.reason] || 0) + 1;
+      }
+      r.days.push({ date: d, type: sess.type, status: d > today ? "upcoming" : dayStatus(s, d) });
+    }
+    r.readiness = reads.length ? Math.round(reads.reduce((a, b) => a + b, 0) / reads.length * 10) / 10 : null;
+    const past = r.planned - r.upcoming;
+    r.pct = past ? Math.round(((r.done + r.partial / 2) / past) * 100) : null;
+    // Tests logged this week, with the change from the previous result.
+    for (const L of G.LEVELS) {
+      const h = history(s, L.test);
+      h.forEach((x, i) => {
+        if (x.date < from || x.date > to) return;
+        const prev = i ? h[i - 1].score : null;
+        const better = prev == null ? null : (L.better === "low" ? x.score < prev : x.score > prev);
+        r.tests.push({ test: L.test, label: L.label, score: x.score, prev, better, same: prev === x.score });
+      });
+    }
+    // D1 rule: strike, putting, short game and gym at least 3 times a week.
+    r.lowAreas = D1_AREAS.filter(a => r.areas[a] && r.areas[a].done < 3 && r.upcoming === 0);
+    const lv = levels(s);
+    r.weakest = weakestArea(lv);
+    const nextDate = addDays(to, 1);
+    r.next = { date: nextDate, session: session(s, nextDate), tests: isTestWeek(weekIndex(s, nextDate)) ? weekTests(weekIndex(s, nextDate)) : [] };
+    return r;
+  }
+
   const api = {
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, weekReview, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

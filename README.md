@@ -2,6 +2,16 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.4.0: Stats tab and weekly review
+
+- New Stats tab. Weekly review for any programme week: % of due work done, done / part-done / missed counts, minutes trained,
+  average check-in, work days and nights, the D1 minimum (strike, putting, short game, gym three times a week), why work was missed,
+  tests logged that week with the change from last time, and what next week holds (block, testing week, weakest area).
+- Levels with a bar for each area (moved here from Profile).
+- A chart for every test you've logged, with scratch and tour lines where there's a published number (Trackman, Shot Scope,
+  PGA Tour stats, Kiran's V-Force), each with its source. Tap a point to see it; the list under each chart has every result.
+- Consistency over the last 7 and 28 days.
+
 ## v0.3.0: linked to Roster Buddy
 
 - Profile, Roster Buddy: paste the link code from Roster Buddy (Settings, Golf Buddy). Each day's type then follows your shifts:

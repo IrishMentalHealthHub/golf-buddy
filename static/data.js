@@ -348,6 +348,27 @@
     { area: "course", label: "Scoring", test: "t-qual", marks: [12, 8, 4, 0], better: "low", basis: "Golf Buddy target" },
   ];
 
+
+  // Scratch and tour lines for the Stats charts. Only where there's a published number (or a clear estimate from one).
+  const BENCH = {
+    "t-speed": { scratch: 110, tour: 117, unit: "mph", src: "Trackman combine (scratch or better 110 mph); PGA Tour 2025 average about 117 mph",
+      url: "https://www.trackman.com/blog/what-is-club-speed" },
+    "t-fairway": { scratch: 7, tour: 8.2, unit: "of 14", src: "Shot Scope: scratch finds 48–51% of fairways, PGA Tour about 58–60%",
+      url: "https://golfmonthly.com/features/pga-tour-pro-vs-scratch-handicap-how-the-stats-compare" },
+    "t-putt": { tour: 7.8, unit: "of 10", src: "Tour make rates: about 88% from 4 ft and 66–71% from 6 ft",
+      url: "https://scramble.golftec.com/blog/2017/09/golf-stats-pga-tour-putting-averages/" },
+    "t-combine": { scratch: 23, tour: 19, unit: "ft", src: "PGA Tour average 18 ft 10 in from 50–125 yd; scratch about 19–27 ft",
+      url: "https://pgatour.com/stats/detail/340" },
+    "t-bunker": { scratch: 19, tour: 10, unit: "ft", src: "PGA Tour proximity from sand about 9–12 ft; scratch about 19 ft",
+      url: "https://pgatour.com/stats/stat.375.html" },
+    "t-upd": { scratch: 44, tour: 43, unit: "vs 36", estimate: true, src: "Estimated from up-and-down rates: scratch 57% from 0–25 yd (Shot Scope), tour about 5% more",
+      url: "https://www.golfmonthly.com/features/the-stats-behind-a-scratch-golfer" },
+    "t-vforce": { scratch: 195, tour: 211, unit: "%", src: "Kiran Mistry's V-Force calculator: scratch 195%, tour 211% of body weight",
+      url: "https://thegolfathletex.com/vforce-calculator" },
+    "t-qual": { scratch: 0, tour: -3, unit: "vs par", estimate: true, src: "Scratch plays to par by definition; tour players average about 3 under the course rating",
+      url: "https://golfmonthly.com/features/pga-tour-pro-vs-scratch-handicap-how-the-stats-compare" },
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -387,7 +408,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

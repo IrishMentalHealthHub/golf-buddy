@@ -341,3 +341,47 @@ test("link code parsing and feed decryption (same format Roster Buddy writes)", 
   assert.deepEqual(await R.decrypt(box, key), payload);
   await assert.rejects(R.decrypt(box, b64u(crypto.getRandomValues(new Uint8Array(32)))));
 });
+
+// ---------------------------------------------------------------- Stats and weekly review (v0.4)
+test("weekly review counts done, part-done, missed, reasons and upcoming work", () => {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  s.profile.week = ["off", "off", "off", "off", "off", "off", "off"];
+  const mon = "2026-12-21", tue = "2026-12-22", wed = "2026-12-23";
+  const b = d => P.session(s, d).blocks;
+  b(mon).forEach(x => { s.blocks[P.blockKey(mon, x.id)] = { status: "done", t: 1 }; });
+  s.blocks[P.blockKey(tue, b(tue)[0].id)] = { status: "missed", reason: "work", t: 1 };
+  s.blocks[P.blockKey(tue, b(tue)[1].id)] = { status: "partial", reason: "weather", t: 1 };
+  const r = P.weekReview(s, wed, wed);
+  assert.equal(r.from, "2026-12-21");
+  assert.equal(r.to, "2026-12-27");
+  assert.equal(r.done, b(mon).length);
+  assert.equal(r.missed, 1);
+  assert.equal(r.partial, 1);
+  assert.deepEqual(r.reasons, { work: 1, weather: 1 });
+  assert.ok(r.upcoming > 0, "Thursday to Sunday still to come");
+  assert.ok(r.pct > 0 && r.pct < 100);
+  assert.ok(r.minsDone > 0 && r.minsDone < r.minsPlanned);
+  assert.ok(r.next.session.date === "2026-12-28");
+});
+
+test("weekly review lists tests with the change from last time, and flags D1 areas under three", () => {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  s.logs[P.logKey("2026-11-05", "t-putt")] = { done: true, score: 6, t: 1 };
+  s.logs[P.logKey("2026-12-10", "t-putt")] = { done: true, score: 8, t: 1 };
+  s.logs[P.logKey("2026-12-10", "t-combine")] = { done: true, score: 30, t: 1 };
+  const r = P.weekReview(s, "2026-12-10", "2026-12-31");
+  const putt = r.tests.find(t => t.test === "t-putt");
+  assert.equal(putt.score, 8); assert.equal(putt.prev, 6); assert.equal(putt.better, true);
+  assert.equal(r.tests.find(t => t.test === "t-combine").prev, null);
+  assert.ok(r.lowAreas.length > 0, "nothing logged, so D1 areas are under three");
+});
+
+test("every benchmark points at a real test and has a source", () => {
+  for (const [id, b] of Object.entries(G.BENCH)) {
+    assert.ok(P.byId[id], id);
+    assert.ok(b.src && /^https:\/\//.test(b.url), id);
+    assert.ok(b.scratch != null || b.tour != null, id);
+  }
+});
