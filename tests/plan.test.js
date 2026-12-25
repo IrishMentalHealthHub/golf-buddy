@@ -74,7 +74,7 @@ test("Kiran block: 3 circuit sessions; in-season: maintenance + primer on qualif
   const slots = P.weekSlots(s, k);
   assert.equal(Object.values(slots.gym).filter(x => x === "full").length, 3);
   const kiranDay = Object.keys(slots.gym).find(d => slots.gym[d] === "full");
-  assert.match(P.session(s, kiranDay).blocks.find(b => b.id === "gym").title, /Kiran/);
+  assert.match(P.session(s, kiranDay).blocks.find(b => b.id === "gym").title, /Coach/);
   const inSeason = P.addDays(START, 25 * 7);
   const q = P.weekSlots(s, inSeason).qualifier;
   const sess = P.session(s, q);
@@ -602,7 +602,7 @@ test("Kiran block on demand: 6 weeks of his circuit, 3 gym sessions a week, then
   assert.equal(Object.values(slots.gym).filter(x => x === "full").length, 3);
   const gymDay = Object.keys(slots.gym).find(d => slots.gym[d] === "full");
   const g = P.session(s, gymDay).blocks.find(b => b.area === "gym");
-  assert.match(g.title, /Kiran/);
+  assert.match(g.title, /Coach/);
   assert.equal(P.session(s, gymDay).kiranWeek, 1);
   const st = P.kiranStatus(s, "2026-12-25");
   assert.equal(st.week, 1); assert.equal(st.start, ws); assert.equal(st.end, P.addDays(ws, 41));

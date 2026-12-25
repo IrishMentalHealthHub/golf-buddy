@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.18.1: "coach" instead of the coach's name
+
+- Drills, the speed block, sources and the coach page now say "coach" (e.g. "Coach's 10-minute mobility", "Coach speed block").
+
 ## v0.18.0: handicap tracker
 
 - Play, Rounds: log your Golf Ireland handicap index each time it changes (World Handicap System format, up to 54.0,
@@ -76,14 +80,14 @@ A private, phone-first golf training programme — part of the Buddy family with
 - Fixed: coming back to Play reopened a half-done form instead of your list (forms now close when you leave Play).
 - Fixed: "weakest area" showed before anything was tested; the baseline week was called "next testing week".
 - Bad weather on a test day now says to move outdoor tests; tests missed for weather carry over.
-- Profile reordered: Programme first, then Roster Buddy, Weather, Kiran speed block.
+- Profile reordered: Programme first, then Roster Buddy, Weather, Coach speed block.
 
-## v0.9.0: Kiran speed block on demand
+## v0.9.0: Coach speed block on demand
 
-- Profile, Kiran speed block: start his 6-week block this week or next, any time of year (block 3 already uses it).
+- Profile, Coach speed block: start his 6-week block this week or next, any time of year (block 3 already uses it).
 - Gym becomes his speed circuit for 6 programme weeks, 3 gym sessions a week, each ending with max-intent swings
   (Golf Buddy runs it as 2 weeks muscle, 2 max strength, 2 contrast). Golf practice carries on as normal; testing weeks stay
-  deloads; tapers still apply. Today shows "Kiran speed block, week x of 6". Stop it any time. Syncs across devices.
+  deloads; tapers still apply. Today shows "Coach speed block, week x of 6". Stop it any time. Syncs across devices.
 - Card notes his research page result (5 golfers, +8.4 mph average, no control group) and reminds you to test clubhead
   speed in week 1 and week 6.
 
@@ -140,7 +144,7 @@ A private, phone-first golf training programme — part of the Buddy family with
   tests logged that week with the change from last time, and what next week holds (block, testing week, weakest area).
 - Levels with a bar for each area (moved here from Profile).
 - A chart for every test you've logged, with scratch and tour lines where there's a published number (Trackman, Shot Scope,
-  PGA Tour stats, Kiran's V-Force), each with its source. Tap a point to see it; the list under each chart has every result.
+  PGA Tour stats, Coach's V-Force), each with its source. Tap a point to see it; the list under each chart has every result.
 - Consistency over the last 7 and 28 days.
 
 ## v0.3.0: linked to Roster Buddy
@@ -167,7 +171,7 @@ A private, phone-first golf training programme — part of the Buddy family with
 - **The year**: baseline week, then eight 6-week blocks (Rebuild, Distance control, Speed + long game, Shapes + strategy, Scoring, Competition, Weakest area, Review + reset). Week 6 of every block is a testing + deload week. 3 weeks off golf at year end, then it repeats
 - **Levels**: four levels per area with pass marks (tour/scratch-based where possible). Your level decides how each area is practised (build → transfer → pressure → maintain) and how much time it gets. One pass moves you up; you only drop after failing twice running
 - **Testing weeks**: all tests spread over the week automatically, gym deloaded (same sessions, half the sets)
-- **Gym**: RIR targets that step 3 → 2 → 1 through each block, double progression, Kiran Mistry's 6-week speed block in Block 3, in-season maintenance plus a pre-round primer before qualifiers
+- **Gym**: RIR targets that step 3 → 2 → 1 through each block, double progression, The coach's 6-week speed block in Block 3, in-season maintenance plus a pre-round primer before qualifiers
 - **Mental**: a new skill each block (routines, breathing + quiet eye, imagery, course management, pressure training, competition routines)
 - **Recovery**: new *Night shift / after nights* day type (sleep first, mobility only), two easy check-ins in a row make the next day light automatically, off-season 2-rest-day reminder
 - **Profile**: Your levels and Your year cards
@@ -175,12 +179,12 @@ A private, phone-first golf training programme — part of the Buddy family with
 
 ## v0.1.0 — Phase 1
 
-- **Baseline week**: day-by-day tests for speed, jump, slam ball throws, putting, up-and-downs, wedge combine, carry yardages for every club, Kiran Mistry's mobility check and V-Force, and a baseline round
+- **Baseline week**: day-by-day tests for speed, jump, slam ball throws, putting, up-and-downs, wedge combine, carry yardages for every club, the coach's mobility check and V-Force, and a baseline round
 - **Block 1 · Rebuild**: strike and low-point first, putting rebuild, short game, wedges, long game, routines, with blocked practice early and scored games later
-- **Gym**: 2–3 week restart, then 6-week muscle → strength → power blocks. Full gym A/B sessions on days off, slam ball + band home sessions (A/B) on work days, built around Kiran Mistry's method
+- **Gym**: 2–3 week restart, then 6-week muscle → strength → power blocks. Full gym A/B sessions on days off, slam ball + band home sessions (A/B) on work days, built around the coach's method
 - **Today tab**: morning check-in (sleep, soreness, energy) that dials the day back when scores are low, the day's session in blocks, tick drills, log scores, mark anything not done with a reason. Work/plans/weather/skipped carries over; wrecked/sore eases off
 - **Week tab**: the programme week, day status, and D1 coverage (strike, putting, short game and gym 3+ times a week). Tap a day to open it
-- **Library**: every drill with its how-to, score and source (Luke Donald, Tiger, Scheffler, Straka, Adam Young, MacKenzie, Kiran Mistry, research papers)
+- **Library**: every drill with its how-to, score and source (Luke Donald, Tiger, Scheffler, Straka, Adam Young, MacKenzie, the coach, research papers)
 - **Profile**: start date, usual week pattern, starting profile and goals, equipment (slam ball, bands, carry yardages), back up / restore
 - **Login + sync**: same end-to-end encrypted system as Task Buddy. Invite-only via `ALLOWED_EMAILS`
 

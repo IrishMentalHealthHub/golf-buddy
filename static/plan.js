@@ -58,7 +58,7 @@
       mental: { t: 0, think: "", play: "", memory: "" },
       kiran: { t: 0, on: false, start: null },
       reminders: null,   // {t, checkin, session, review, on: {checkin, session, review, round}} (null = defaults)
-      share: { t: 0, on: false, id: null, key: null },   // coach view link (key stays on your devices and in the link)     // Kiran speed block started on demand (6 weeks from start)
+      share: { t: 0, on: false, id: null, key: null },   // coach view link (key stays on your devices and in the link)     // Coach speed block started on demand (6 weeks from start)
       swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
       weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
       handicaps: {}, // id -> {t, date, index (plus handicaps negative), deleted}
@@ -193,7 +193,7 @@
     if (isTestWeek(w)) return "deload";
     return G.BLOCKS[b].gym[weekInBlock(w) - 1];
   }
-  // Kiran's speed block on demand: 6 programme weeks from the week it starts. Gym becomes his circuit, 3 sessions a week.
+  // Coach's speed block on demand: 6 programme weeks from the week it starts. Gym becomes his circuit, 3 sessions a week.
   // Testing weeks stay deloads and the year-end break stays a break.
   const KIRAN_WEEKS = ["kiran1", "kiran1", "kiran2", "kiran2", "kiran3", "kiran3"];
   function kiranWeek(s, w) {
@@ -502,7 +502,7 @@
       const letter = slots.gymLetter[date] || "A";
       const list = phase.startsWith("kiran") ? G.GYM.K : phase === "maintenance" ? G.GYM.M : G.GYM[letter];
       if (level && level.key === "easy") return B("gym", "gym", "Gym: easy version", 30, ["k-flow", ...G.GYM[letter].slice(2, 5)], { dose: "1–2 easy sets each" });
-      const title = phase.startsWith("kiran") ? "Gym: Kiran speed circuit" : phase === "maintenance" ? "Gym: in-season maintenance" : phase === "deload" ? `Gym: session ${letter} (deload)` : `Gym: session ${letter}`;
+      const title = phase.startsWith("kiran") ? "Gym: Coach speed circuit" : phase === "maintenance" ? "Gym: in-season maintenance" : phase === "deload" ? `Gym: session ${letter} (deload)` : `Gym: session ${letter}`;
       return B("gym", "gym", title, phase === "maintenance" ? 40 : phase === "deload" ? 40 : 60, list,
         { dose: dose(phase, w), phaseLabel: G.GYM_PHASES[phase].label, progression: !["deload", "off", "restart"].includes(phase) });
     };

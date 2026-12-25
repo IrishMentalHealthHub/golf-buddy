@@ -46,7 +46,7 @@
     root.innerHTML = `
       <p class="day-when">Training summary, updated ${esc(at ? new Date(at).toLocaleString("en-IE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : d(s.made))}</p>
       <h2 class="view-title">${esc(prog || "Programme")}</h2>
-      <p class="day-sub">${p.gym ? `Gym: ${esc(p.gym)}. ` : ""}${p.kiran && p.kiran.active ? `Kiran speed block, week ${p.kiran.week} of 6. ` : ""}Started ${d(p.start)}.</p>
+      <p class="day-sub">${p.gym ? `Gym: ${esc(p.gym)}. ` : ""}${p.kiran && p.kiran.active ? `Coach speed block, week ${p.kiran.week} of 6. ` : ""}Started ${d(p.start)}.</p>
       ${(s.events || []).length ? `<div class="card event-card"><h3>Coming up</h3>${s.events.map(e => `<div class="goal"><b>${esc(e.name)}</b><span>${d(e.date)}${e.days > 1 ? `, ${e.days} days` : ""}. ${esc(e.kind)}</span></div>`).join("")}</div>` : ""}
       ${s.handicap && s.handicap.history.length ? (() => { const h = s.handicap.history, cur = h[h.length - 1], show = n => n < 0 ? "+" + Math.abs(n).toFixed(1) : n.toFixed(1);
         return `<div class="card"><h3>Handicap index</h3><div class="hero"><b>${show(cur.index)}</b><span>since ${d(cur.date)}${h.length > 1 ? `. Was ${show(h[0].index)} on ${d(h[0].date)}` : ""}</span></div>${s.handicap.goal != null ? `<p class="small">Goal: ${show(s.handicap.goal)}</p>` : ""}</div>`; })() : ""}

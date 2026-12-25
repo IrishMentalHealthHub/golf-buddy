@@ -70,7 +70,7 @@
         <div class="day-nav">
           <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
           ${rosterTag(selDate)}
-          ${sess.kiranWeek ? `<span class="tag gold">Kiran speed block, week ${sess.kiranWeek} of 6</span>` : ""}
+          ${sess.kiranWeek ? `<span class="tag gold">Coach speed block, week ${sess.kiranWeek} of 6</span>` : ""}
           ${sess.phase && !["baseline", "off"].includes(sess.phase) ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label.toLowerCase())}</span>` : ""}
           ${isToday ? "" : `<button type="button" class="back-today" data-act="today">Back to today</button>`}
         </div>
@@ -349,7 +349,7 @@
     const groups = {};
     list.forEach(d => (groups[d.area] = groups[d.area] || []).push(d));
     $("#libList").innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([a, ds]) => `<div class="lib-group"><h3>${esc(G.AREAS[a])}</h3>
-      ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min, ${esc(d.src.label)}${d.pillar ? `. Kiran pillar: ${esc(d.pillar.toLowerCase())}` : ""}</span></button>`).join("")}</div>`).join("")
+      ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min, ${esc(d.src.label)}${d.pillar ? `. Coach pillar: ${esc(d.pillar.toLowerCase())}` : ""}</span></button>`).join("")}</div>`).join("")
       : `<p class="muted">No drills match that.</p>`;
   }
   $("#libSearch").addEventListener("input", e => { libQuery = e.target.value; renderLibrary(); });
@@ -361,7 +361,7 @@
     $("#drillName").textContent = d.name;
     const hist = P.history(S, id);
     $("#drillBody").innerHTML = `
-      <div class="block-meta"><span class="tag">${esc(G.AREAS[d.area])}</span><span class="tag">${d.mins} min</span>${d.pillar ? `<span class="tag gold">Kiran pillar: ${esc(d.pillar)}</span>` : ""}</div>
+      <div class="block-meta"><span class="tag">${esc(G.AREAS[d.area])}</span><span class="tag">${d.mins} min</span>${d.pillar ? `<span class="tag gold">Coach pillar: ${esc(d.pillar)}</span>` : ""}</div>
       <div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>
       ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)}. ${d.better === "low" ? "Lower is better" : "Higher is better"}</p></div>` : ""}
       ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(", ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
@@ -369,7 +369,7 @@
       ${hist.length ? `<div class="drill-sec"><h4>Your scores</h4><div class="hist">${hist.slice(-12).map(h => `<span>${esc(fmt(h.date, { day: "numeric", month: "short" }))}: ${esc(h.score)}</span>`).join("")}</div></div>` : ""}
       <div class="drill-sec"><h4>Source</h4><p><a href="${esc(d.src.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src.label)}</a></p></div>
       <div class="drill-sec"><button type="button" class="ghost wide" id="drillVid" data-drill="${esc(id)}">Film this drill</button></div>
-      ${d.video ? `<div class="drill-sec"><h4>Video</h4><p><a href="${esc(d.video)}" target="_blank" rel="noopener noreferrer">Watch on Kiran Mistry's YouTube</a></p></div>` : ""}`;
+      ${d.video ? `<div class="drill-sec"><h4>Video</h4><p><a href="${esc(d.video)}" target="_blank" rel="noopener noreferrer">Watch on the coach's YouTube</a></p></div>` : ""}`;
     openSheet("drillScrim");
     $("#drillVid").onclick = () => { closeSheet("drillScrim"); playTab = "videos"; vid = { mode: "new", drill: id }; show("play"); };
   }
@@ -610,19 +610,19 @@
     };
   }
 
-  // ======================= Kiran speed block (on demand) =======================
+  // ======================= Coach speed block (on demand) =======================
   function kiranCardHTML() {
     if (!S.profile.start) return "";
     const st = P.kiranStatus(S, todayISO());
     const src = `<p class="small muted src"><a href="${esc(G.SRC.kiranResearch.url)}" target="_blank" rel="noopener">${esc(G.SRC.kiranResearch.label)}</a></p>`;
-    const what = `<p class="small">Six weeks, three gym sessions a week, every session finishing with max-intent swings. Gym switches to Kiran's speed circuit, which Golf Buddy runs as two weeks of muscle, two of max strength, then two of contrast work (a heavy set straight into a fast throw or swing). Golf practice carries on as normal. Testing weeks stay as deloads.</p>
+    const what = `<p class="small">Six weeks, three gym sessions a week, every session finishing with max-intent swings. Gym switches to the coach's speed circuit, which Golf Buddy runs as two weeks of muscle, two of max strength, then two of contrast work (a heavy set straight into a fast throw or swing). Golf practice carries on as normal. Testing weeks stay as deloads.</p>
       <p class="small">On his research page, 5 golfers averaged +8.4 mph of clubhead speed over the 6 weeks. That was a small group with no control group, so treat it as a guide, not a promise.</p>`;
-    if (st && !st.done) return `<div class="card kiran-card"><h3>Kiran speed block</h3>
+    if (st && !st.done) return `<div class="card kiran-card"><h3>Coach speed block</h3>
       <p><b>${st.upcoming ? `Starts ${esc(fmt(st.start))}` : `Week ${st.week} of 6`}</b>, ending ${esc(fmt(st.end, { day: "numeric", month: "long" }))}.</p>
       <p class="small">Test your clubhead speed in the first week and again in week 6 (log it on the "Clubhead / ball speed test" in Library) so the Stats tab shows what you gained.</p>
       ${what}<button type="button" class="ghost danger" id="kStop">Stop the block</button>${src}</div>`;
     const nextMon = P.weekStart(S, P.addDays(todayISO(), 7));
-    return `<div class="card kiran-card"><h3>Kiran speed block</h3>
+    return `<div class="card kiran-card"><h3>Coach speed block</h3>
       ${st && st.done ? `<p class="small"><b>Last block finished ${esc(fmt(st.end, { day: "numeric", month: "long" }))}.</b></p>` : ""}
       ${what}
       <div class="sheet-acts"><button type="button" class="primary" id="kNext">Start ${esc(fmt(nextMon, { weekday: "short", day: "numeric", month: "short" }))}</button><button type="button" class="ghost" id="kNow">Start this week</button></div>
@@ -632,14 +632,14 @@
     const start = d => {
       S.kiran = { on: true, start: d, t: now(S.kiran) };
       commit();
-      toast(`Kiran speed block starts ${fmt(P.weekStart(S, d), { weekday: "short", day: "numeric", month: "short" })}`);
+      toast(`Coach speed block starts ${fmt(P.weekStart(S, d), { weekday: "short", day: "numeric", month: "short" })}`);
     };
     if ($("#kNext")) $("#kNext").onclick = () => start(P.weekStart(S, P.addDays(todayISO(), 7)));
     if ($("#kNow")) $("#kNow").onclick = () => start(P.weekStart(S, todayISO()));
     if ($("#kStop")) $("#kStop").onclick = () => {
-      if (!confirm("Stop the Kiran speed block? Gym goes back to your normal programme.")) return;
+      if (!confirm("Stop the Coach speed block? Gym goes back to your normal programme.")) return;
       S.kiran = { on: false, start: null, t: now(S.kiran) };
-      commit(); toast("Kiran speed block stopped");
+      commit(); toast("Coach speed block stopped");
     };
   }
 
