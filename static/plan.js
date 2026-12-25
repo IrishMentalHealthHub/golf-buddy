@@ -57,6 +57,7 @@
       rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
       mental: { t: 0, think: "", play: "", memory: "" },
       kiran: { t: 0, on: false, start: null },
+      reminders: null,   // {t, checkin, session, review, on: {checkin, session, review, round}} (null = defaults)
       share: { t: 0, on: false, id: null, key: null },   // coach view link (key stays on your devices and in the link)     // Kiran speed block started on demand (6 weeks from start)
       swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
       weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
@@ -103,6 +104,7 @@
       swaps: mergeMap(a.swaps, b.swaps),
       kiran: (b.kiran.t || 0) > (a.kiran.t || 0) ? b.kiran : a.kiran,
       share: (b.share.t || 0) > (a.share.t || 0) ? b.share : a.share,
+      reminders: ((b.reminders || {}).t || 0) > ((a.reminders || {}).t || 0) ? b.reminders : a.reminders,
       weather: (b.weather.t || 0) > (a.weather.t || 0) ? b.weather : a.weather,
       mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
@@ -111,7 +113,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran, s.share]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran, s.share, s.reminders]);
   }
 
 
@@ -847,6 +849,61 @@
       secs: Math.max(120, Math.round((d.mins || 5) / total * blk.mins) * 60), gym: blk.area === "gym" || blk.area === "home" }));
   }
 
+
+  // ---------- calendar reminders ----------
+  // Reminders become calendar events with alerts, so the phone's calendar fires them even when Golf Buddy is closed.
+  const REMIND_DEFAULT = { checkin: "08:00", session: "10:00", review: "19:00", on: { checkin: true, session: true, review: true, round: true } };
+  const hhmm = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
+  const mins = t => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  function reminderEvents(s, from, days = 14) {
+    s = normState(s);
+    const R = { ...REMIND_DEFAULT, ...(s.reminders || {}), on: { ...REMIND_DEFAULT.on, ...((s.reminders || {}).on || {}) } };
+    const out = [];
+    for (let i = 0; i < days; i++) {
+      const d = addDays(from, i), sess = session(s, d);
+      if (sess.preStart) continue;
+      const rs = rosterShift(s, d), times = s.roster && s.roster.times && s.roster.times[d];
+      const prevNight = dayType(s, addDays(d, -1)) === "night";
+      const ctx = eventContext(s, d);
+      // Check-in: normal mornings; mid-afternoon after a night or on a night-shift day; an hour before an early shift.
+      if (R.on.checkin) {
+        let t = R.checkin;
+        if (sess.type === "night" || prevNight) t = "14:30";
+        else if (times && mins(times[0]) < mins(R.checkin) + 30) t = hhmm(mins(times[0]) - 75);
+        out.push({ uid: `${d}-checkin`, date: d, start: t, mins: 5, title: "Golf Buddy: morning check-in", desc: "Sleep, soreness and energy. Takes 20 seconds and sets today's session.", alarm: 0 });
+      }
+      // Session: days off and short days at your session time; work days after the shift; never on nights or rest days.
+      if (R.on.session && sess.blocks.length && !["night", "rest"].includes(sess.type) && !(ctx && ctx.kind === "event")) {
+        let t = R.session;
+        if (sess.type === "work") t = times ? hhmm(mins(times[1]) + 45) : "19:00";
+        const list = sess.blocks.map(b => `${b.title} (${b.mins} min)`).join(", ");
+        out.push({ uid: `${d}-session`, date: d, start: t, mins: Math.max(15, sess.mins), title: `Golf Buddy: ${(t2 => t2.charAt(0).toUpperCase() + t2.slice(1))(sess.title.split(" · ").pop())}`,
+          desc: `${list}.${rs && rs.code ? ` Roster: ${rs.label}${rs.time ? " " + rs.time : ""}.` : ""} Open Golf Buddy and tap Start on each block.`, alarm: 30 });
+      }
+      // Tournament: log the round that evening.
+      if (R.on.round && ctx && ctx.kind === "event")
+        out.push({ uid: `${d}-round`, date: d, start: "19:30", mins: 10, title: `Golf Buddy: log your ${ctx.ev.name} round`, desc: "Score, fairways, greens, putts, up-and-downs and rushed shots, while you remember them.", alarm: 0 });
+      // Sunday evening: weekly review.
+      if (R.on.review && weekday(d) === 6 && sess.type !== "night")
+        out.push({ uid: `${d}-review`, date: d, start: R.review, mins: 10, title: "Golf Buddy: weekly review", desc: "Stats tab: what you did, what you missed and what next week holds.", alarm: 0 });
+    }
+    return out;
+  }
+  function toICS(events, stamp) {
+    const esc2 = v => String(v).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    const fold = line => { const parts = []; while (line.length > 74) { parts.push(line.slice(0, 74)); line = " " + line.slice(74); } parts.push(line); return parts.join("\r\n"); };
+    const dt = (d, t) => d.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Golf Buddy//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Golf Buddy"];
+    for (const e of events) {
+      const endMin = mins(e.start) + e.mins, endDate = endMin >= 1440 ? addDays(e.date, 1) : e.date;
+      lines.push("BEGIN:VEVENT", `UID:${e.uid}@golfbuddy`, `DTSTAMP:${stamp}`, `DTSTART:${dt(e.date, e.start)}`, `DTEND:${dt(endDate, hhmm(endMin))}`,
+        `SUMMARY:${esc2(e.title)}`, `DESCRIPTION:${esc2(e.desc)}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc2(e.title)}`,
+        `TRIGGER:-PT${e.alarm}M`, "END:VALARM", "END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    return lines.map(fold).join("\r\n") + "\r\n";
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -907,7 +964,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, reminderEvents, toICS, REMIND_DEFAULT, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

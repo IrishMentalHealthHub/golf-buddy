@@ -513,6 +513,46 @@
     toast(bests.length ? `Block done. New best on ${P.byId[bests[0].id].name}!` : all ? "Block done" : "Progress saved");
   }
 
+
+  // ======================= Calendar reminders =======================
+  function remindSettings() { const D = P.REMIND_DEFAULT, r = S.reminders || {}; return { ...D, ...r, on: { ...D.on, ...(r.on || {}) } }; }
+  function remindersHTML() {
+    if (!S.profile.start) return "";
+    const R = remindSettings();
+    const row = (k, label, time) => `<label class="rm-row"><input type="checkbox" data-rm="${k}" ${R.on[k] ? "checked" : ""}><span>${label}</span>${time ? `<input type="time" data-rmt="${time}" value="${esc(R[time])}" aria-label="${label} time">` : ""}</label>`;
+    return `<div class="card"><h3>Reminders</h3>
+      <p class="small">Add the next two weeks to your phone's calendar with alerts. Your calendar fires them even when Golf Buddy is closed, and it uses nothing on the server.</p>
+      ${row("checkin", "Morning check-in", "checkin")}
+      ${row("session", "Session on days off and short days (30 min warning)", "session")}
+      ${row("review", "Sunday weekly review", "review")}
+      ${row("round", "Log your round after a tournament", null)}
+      <p class="small muted">Follows your roster: check-in an hour before an early shift and mid-afternoon after nights, home sessions 45 minutes after a long day ends, nothing during night shifts or before day sleep.</p>
+      <button type="button" class="primary wide" id="rmAdd">Add the next 2 weeks to my calendar</button>
+      <p class="small muted">Do this again every week or two, or after your roster changes. Most calendars update the same events; if yours shows doubles, delete the old Golf Buddy events first.</p></div>`;
+  }
+  function bindReminders() {
+    if (!$("#rmAdd")) return;
+    const save = () => {
+      const R = remindSettings();
+      $$("[data-rm]").forEach(c => { R.on[c.dataset.rm] = c.checked; });
+      $$("[data-rmt]").forEach(i => { if (/^\d{2}:\d{2}$/.test(i.value)) R[i.dataset.rmt] = i.value; });
+      S.reminders = { ...R, t: now(S.reminders) }; saveLocal(); markDirty();
+    };
+    $$("[data-rm], [data-rmt]").forEach(i => i.onchange = save);
+    $("#rmAdd").onclick = () => {
+      save();
+      const ev = P.reminderEvents(S, todayISO(), 14);
+      if (!ev.length) return toast("Nothing to remind you about yet");
+      const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+      const blob = new Blob([P.toICS(ev, stamp)], { type: "text/calendar" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `golf-buddy-reminders-${todayISO()}.ics`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast(`${ev.length} reminders ready: open the file to add them to your calendar`);
+    };
+  }
+
   // ======================= Coach view =======================
   const SHARE_SENT = "golfbuddy.shareSent";
   let shareBusy = false;
@@ -1461,6 +1501,7 @@
       </div>
       ${rosterCardHTML()}
       ${weatherSettingsHTML()}
+      ${remindersHTML()}
       ${kiranCardHTML()}
       ${coachCardHTML()}
       ${yearHTML()}
@@ -1482,7 +1523,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.16, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.17, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -1492,6 +1533,7 @@
     bindRosterCard();
     bindKiranCard();
     bindCoachCard();
+    bindReminders();
     bindWeatherSettings();
     $("#exportBtn").onclick = exportData;
     $("#importBtn").onclick = () => $("#importFile").click();

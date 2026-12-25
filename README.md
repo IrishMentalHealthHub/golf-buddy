@@ -2,6 +2,16 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.17.0: calendar reminders
+
+- Profile, Reminders: "Add the next 2 weeks to my calendar" downloads a calendar file with alerts: morning check-in,
+  sessions on days off and short days (30-minute warning), Sunday weekly review, and "log your round" after tournaments.
+  Pick which ones and the times.
+- Follows your roster: check-in about an hour before an early shift and mid-afternoon after nights, home sessions 45
+  minutes after a long day ends, nothing on night shifts or rest days.
+- Why a calendar file: real notifications with the app closed would need the server to read your plan on a schedule,
+  but your plan is encrypted and the free server sleeps. Calendar alerts always fire and cost nothing.
+
 ## v0.16.0: guided session mode
 
 - Every block on Today has a Start button: a full-screen coach with a big timer for each drill (the block's minutes shared

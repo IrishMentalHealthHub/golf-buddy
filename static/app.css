@@ -457,3 +457,8 @@ body.coach { padding-bottom: 24px; }
 .g-how p { color: var(--ink2); margin: 6px 0; }
 .g-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: auto; }
 .block-acts { flex-wrap: wrap; }
+
+/* ---------- reminders (v0.17) ---------- */
+.rm-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule-soft); font-size: 15px; }
+.rm-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--green); }
+.rm-row input[type="time"] { background: var(--paper2); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; font: 700 15px var(--cond); }

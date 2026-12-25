@@ -706,3 +706,28 @@ test("guided steps share the block's minutes across its drills, at least 2 minut
   const total = steps.reduce((a, x) => a + x.secs, 0) / 60;
   assert.ok(Math.abs(total - blk.mins) <= steps.length * 2, `${total} vs ${blk.mins}`);
 });
+
+// ---------------------------------------------------------------- Calendar reminders (v0.17)
+test("reminders follow the roster: early check-in before a long day, afternoon after nights, no session on nights", () => {
+  const s = P.blankState(); s.profile.start = "2026-11-02";
+  s.roster = { t: 1, origin: "https://x.onrender.com", id: "AbCdEfGhIjKlMnOpQrStUv", key: "k".repeat(43), from: "2026-12-20", to: "2027-01-31",
+    days: { "2026-12-28": "LD", "2026-12-30": "N" }, times: { "2026-12-28": ["08:00", "20:00"], "2026-12-30": ["20:00", "08:00"] } };
+  const ev = P.reminderEvents(s, "2026-12-27", 5);
+  const at = (d, kind) => ev.find(e => e.uid === `${d}-${kind}`);
+  assert.equal(at("2026-12-28", "checkin").start, "06:45");
+  assert.equal(at("2026-12-28", "session").start, "20:45");
+  assert.equal(at("2026-12-30", "checkin").start, "14:30");
+  assert.equal(at("2026-12-30", "session"), undefined);
+  assert.equal(at("2026-12-31", "checkin").start, "14:30");     // after the night
+  assert.ok(at("2026-12-27", "review"));                        // Sunday
+  s.reminders = { t: 2, on: { checkin: false } };
+  assert.ok(!P.reminderEvents(s, "2026-12-27", 5).some(e => e.uid.endsWith("checkin")));
+});
+test("calendar file: valid lines, escaped text, alarms, folded long lines", () => {
+  const ics = P.toICS([{ uid: "2026-12-27-x", date: "2026-12-27", start: "23:50", mins: 20, title: "A, B; C", desc: "x".repeat(120), alarm: 30 }], "20261225T120000Z");
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /SUMMARY:A\\, B\\; C/);
+  assert.match(ics, /DTEND:20261228T001000/);                    // past midnight rolls to the next day
+  assert.match(ics, /TRIGGER:-PT30M/);
+  assert.ok(ics.split("\r\n").every(l => l.length <= 75));
+});
