@@ -22,6 +22,12 @@
     lineDrill: { label: "PGA: line drill", url: "https://www.pga.com/archive/coach-golfers-consistently-find-low-point-of-their-swings" },
     laneway: { label: "Titleist: low point laneway", url: "https://www.titleist.com/teamtitleist/b/tourblog/posts/titleist-tips-consistent-ball-striking-leads-to-more-consistent-golf" },
     face: { label: "Titleist: face control drill", url: "https://www.titleist.com/learning-lab/performance/physics-of-ball-striking-in-golf" },
+    vision54: { label: "Vision54: Think Box and Play Box (Golf Digest)", url: "https://www.golfdigest.com/story/weekend-tip-use-your-think-box" },
+    playBox: { label: "Pia Nilsson: the Play Box lasts about 4–9 seconds (Golf.com)", url: "https://golf.com/news/slow-play-doctors-legends-curing-disease/" },
+    cotterill: { label: "Cotterill 2010: pre-performance routines review", url: "https://doi.org/10.1080/1750984X.2010.488269" },
+    balban: { label: "Balban et al. 2023: cyclic sighing (Cell Reports Medicine)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947" },
+    roundStats: { label: "Golf Monthly: PGA Tour pro vs scratch stats", url: "https://golfmonthly.com/features/pga-tour-pro-vs-scratch-handicap-how-the-stats-compare" },
+    scratchStats: { label: "Golf Monthly / Shot Scope: the stats behind a scratch golfer", url: "https://www.golfmonthly.com/features/the-stats-behind-a-scratch-golfer" },
     decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
     hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
     callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
@@ -171,11 +177,11 @@
       how: "Every ball: lie, wind, target, miss side, club. Step behind, see it, one breath, commit. Pre-shot routines improved wedge play in a controlled study.",
       score: "Balls with full routine out of 15", src: SRC.mccann }),
     D({ id: "reset", name: "Bad-shot reset", area: "mental", where: "any", mins: 5, stage: "both",
-      how: "After a poor shot: one slow breath, name what happened in a few words, let it go, then start the next routine fresh. No rushing.",
-      score: null, src: SRC.collins }),
+      how: "After a poor shot: react for up to 10 seconds, then two cyclic sighs (two breaths in through the nose, one long breath out). Say where the ball is in a few words, walk slowly, and do your full routine on the next shot. No ball gets hit without the routine.",
+      score: null, src: SRC.balban }),
     D({ id: "breath", name: "Breathing session", area: "mental", where: "any", mins: 5, stage: "both",
-      how: "5 minutes slow breathing: 4 seconds in, 6 seconds out.",
-      score: null, src: SRC.collins }),
+      how: "5 minutes of cyclic sighing: breathe in through the nose, take a second short breath in to fill up, then a long slow breath out through the mouth. Use the breathing timer in Play, Mental.",
+      score: null, src: SRC.balban }),
     D({ id: "reflect", name: "Post-round reflection", area: "mental", where: "any", mins: 5, stage: "both",
       how: "Three lines: what went well, what cost shots, how many shots were rushed or played without a plan.",
       score: "Rushed shots", better: "low", src: SRC.collins }),
@@ -369,6 +375,51 @@
       url: "https://golfmonthly.com/features/pga-tour-pro-vs-scratch-handicap-how-the-stats-compare" },
   };
 
+
+  // Round stats against scratch and tour, per 18 holes. Only published numbers (or a marked estimate).
+  const ROUND_BENCH = {
+    fir: { label: "Fairways", unit: "%", scratch: 51, tour: 59, better: "high", src: SRC.roundStats },
+    gir: { label: "Greens in regulation", unit: "%", scratch: 56, tour: 66, better: "high", src: SRC.roundStats },
+    putts: { label: "Putts", unit: "", scratch: 30.7, tour: 29, better: "low", src: SRC.roundStats },
+    upd: { label: "Up-and-downs", unit: "%", scratch: 57, tour: 62, better: "high", estimate: "tour", src: SRC.scratchStats },
+    threeP: { label: "Three-putts", unit: "", scratch: 1.3, better: "low", src: SRC.scratchStats },
+    doubles: { label: "Doubles or worse", unit: "", scratch: 0.7, better: "low", src: SRC.scratchStats },
+  };
+  // Which practice area each round stat points to.
+  const ROUND_AREA = { fir: "long", gir: "irons", putts: "putting", threeP: "putting", upd: "short", doubles: "course", pen: "course" };
+
+  // The mental toolkit (Play → Mental). Your own cues are saved in Profile and synced.
+  const MENTAL = {
+    routine: {
+      intro: "One routine for every shot, with a clear line between deciding and hitting. Rushing after a bad shot is the two boxes running together.",
+      boxes: [
+        { key: "think", name: "Think Box", hint: "Behind the ball. Lie, wind, target, miss side, club and shot. Make one clear decision and say it.", def: "Lie, wind, target, safe side. Pick the shot. Say it out loud." },
+        { key: "play", name: "Play Box", hint: "Cross the decision line and just play: about 4–9 seconds, one feel, eyes to target, go.", def: "One breath out. Eyes on target. One feel. Go." },
+        { key: "memory", name: "Memory Box", hint: "After the shot: keep a good one for a few seconds; for a bad one, note the fact and let it go.", def: "Good shot: hold the finish and enjoy it. Bad shot: name the fact, then reset." },
+      ],
+      src: [SRC.vision54, SRC.playBox, SRC.cotterill],
+    },
+    reset: {
+      intro: "For your habit of rushing after a bad shot. Do this every time, before you take a club out of the bag.",
+      steps: [
+        "React for up to 10 seconds. Then it's done.",
+        "Two cyclic sighs: two breaths in through the nose, one long breath out.",
+        "Say the fact in a few words: \"In the left rough, 150 out.\"",
+        "Walk slower than normal to the ball.",
+        "Full Think Box. Pick the smart shot, not the hero shot.",
+        "Full Play Box. No ball gets hit without the routine.",
+      ],
+      src: [SRC.balban, SRC.vision54],
+    },
+    breathing: {
+      name: "Cyclic sighing",
+      how: "Breathe in through the nose, take a second short breath in to top up, then a long slow breath out through the mouth.",
+      why: "In a month-long trial, 5 minutes a day of exhale-focused cyclic sighing improved mood and slowed breathing more than mindfulness meditation.",
+      phases: [["In", 2], ["In again", 1], ["Long breath out", 6]],
+      src: [SRC.balban],
+    },
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -408,7 +459,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

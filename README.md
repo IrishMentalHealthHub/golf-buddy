@@ -2,6 +2,18 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.5.0: rounds and the mental game
+
+- New Play tab with two parts.
+- Rounds: log score, course, 9 or 18 holes, fairways, greens, putts, up-and-downs, sand saves, three-putts, penalties, doubles,
+  rushed shots, how well you kept your routine, and two notes. Last-5 averages per 18 against scratch and tour (Golf Monthly /
+  Shot Scope). After 3 rounds, the stat with the biggest gap to scratch gives its practice area about 10% more time; that block
+  is tagged on Today.
+- Mental: your routine as Think Box / Play Box / Memory Box (Vision54) with your own cues (synced), a step-by-step reset after a
+  bad shot for the rushing habit, and a guided cyclic-sighing breathing timer (Balban et al. 2023), plus this block's mental skill.
+- Stats: score vs par and rushed shots charts.
+- Reset and breathing drills updated to cyclic sighing.
+
 ## v0.4.0: Stats tab and weekly review
 
 - New Stats tab. Weekly review for any programme week: % of due work done, done / part-done / missed counts, minutes trained,

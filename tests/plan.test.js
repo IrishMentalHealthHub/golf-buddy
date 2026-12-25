@@ -385,3 +385,66 @@ test("every benchmark points at a real test and has a source", () => {
     assert.ok(b.scratch != null || b.tour != null, id);
   }
 });
+
+// ---------------------------------------------------------------- Rounds and mental (v0.5)
+function withRounds(list) {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  list.forEach((r, i) => { s.rounds["r" + i] = { t: i + 1, holes: 18, par: 72, firOf: 14, ...r }; });
+  return P.normState(s);
+}
+
+test("round numbers: per-18 totals, 9-hole rounds doubled, percentages kept", () => {
+  const n = P.roundNumbers({ holes: 18, par: 72, score: 80, fir: 7, firOf: 14, gir: 9, putts: 33, upd: 4, updOf: 8, threeP: 2, rushed: 5 });
+  assert.equal(n.vsPar, 8); assert.equal(n.fir, 50); assert.equal(n.gir, 50); assert.equal(n.upd, 50); assert.equal(n.putts, 33);
+  const nine = P.roundNumbers({ holes: 9, par: 36, score: 41, fir: 4, firOf: 7, gir: 3, putts: 16, rushed: 2 });
+  assert.equal(nine.vsPar, 10); assert.equal(nine.putts, 32); assert.equal(nine.gir, 33); assert.equal(nine.rushed, 4);
+});
+
+test("deleted and score-less rounds are left out; newest first", () => {
+  const s = withRounds([{ date: "2026-12-01", score: 80 }, { date: "2026-12-10", score: 78 }, { date: "2026-12-05", score: "" }, { date: "2026-12-07", deleted: true }]);
+  assert.deepEqual(P.roundList(s).map(r => r.date), ["2026-12-10", "2026-12-01"]);
+});
+
+test("round focus needs 3 rounds and picks the biggest gap to scratch", () => {
+  const base = { score: 82, fir: 8, firOf: 14, gir: 10, putts: 36, upd: 5, updOf: 10, threeP: 4, doubles: 1 };
+  assert.equal(P.roundFocus(withRounds([{ date: "2026-12-01", ...base }, { date: "2026-12-02", ...base }])), null);
+  const s = withRounds([1, 2, 3].map(d => ({ date: `2026-12-0${d}`, ...base })));
+  const f = P.roundFocus(s);
+  assert.equal(f.stat, "threeP");            // 4 three-putts vs scratch 1.3 is the biggest relative gap
+  assert.equal(f.area, "putting");
+});
+
+test("the round-focus area gets about 10% more practice time", () => {
+  const base = { score: 82, fir: 2, firOf: 14, gir: 10, putts: 30, upd: 6, updOf: 10, threeP: 1, doubles: 0 };
+  const s = withRounds([1, 2, 3].map(d => ({ date: `2026-12-0${d}`, ...base })));
+  s.profile.week = ["off", "off", "off", "off", "off", "off", "off"];
+  assert.equal(P.roundFocus(s).area, "long");
+  const plain = P.normState({ ...s, rounds: {} });
+  let found = false;
+  for (let i = 0; i < 14 && !found; i++) {
+    const d = P.addDays("2027-02-08", i);   // block 3: speed + long game
+    const a = P.session(s, d).blocks.find(b => b.area === "long"), b = P.session(plain, d).blocks.find(x => x.area === "long");
+    if (a && b) { found = true; assert.ok(a.mins > b.mins); assert.equal(a.roundFocus, "fir"); }
+  }
+  assert.ok(found, "a long-game block in block 3");
+});
+
+test("rounds and routine cues sync newest-wins", () => {
+  const a = withRounds([{ date: "2026-12-01", score: 80 }]);
+  const b = P.normState(JSON.parse(JSON.stringify(a)));
+  b.rounds.r0 = { ...b.rounds.r0, score: 79, t: 50 };
+  b.rounds.x = { t: 3, date: "2026-12-03", score: 75, holes: 18, par: 72 };
+  a.mental = { t: 10, think: "Pick the shot", play: "", memory: "" };
+  const m = P.mergeStates(a, b);
+  assert.equal(m.rounds.r0.score, 79);
+  assert.ok(m.rounds.x);
+  assert.equal(m.mental.think, "Pick the shot");
+  assert.notEqual(P.fingerprint(a), P.fingerprint(m));
+});
+
+test("mental toolkit and round benchmarks have sources", () => {
+  for (const b of Object.values(G.ROUND_BENCH)) assert.ok(/^https:\/\//.test(b.src.url));
+  for (const k of ["routine", "reset", "breathing"]) assert.ok(G.MENTAL[k].src.every(x => /^https:\/\//.test(x.url)), k);
+  assert.equal(G.MENTAL.routine.boxes.length, 3);
+});

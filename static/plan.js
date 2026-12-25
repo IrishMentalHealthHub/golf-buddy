@@ -54,6 +54,8 @@
       checkins: {},  // date -> {sleep, soreness, energy, t}
       logs: {},      // "date|drillId" -> {done, score, note, t}
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
+      rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
+      mental: { t: 0, think: "", play: "", memory: "" },  // your own routine cues
       roster: null,  // Roster Buddy link: {t, origin, id, key, from, to, days{date: LD|N|AL|SD|SICK|REST}, times{date: [start, end]}, updatedAt}
     };
   }
@@ -67,7 +69,8 @@
     out.profile.equipment.clubs = { ...b.profile.equipment.clubs, ...(((s.profile || {}).equipment || {}).clubs || {}) };
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
-    for (const k of ["dayTypes", "checkins", "logs", "blocks"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.mental = { ...b.mental, ...((s.mental && typeof s.mental === "object") ? s.mental : {}) };
     out.roster = normRoster(s.roster);
     return out;
   }
@@ -87,13 +90,15 @@
       checkins: mergeMap(a.checkins, b.checkins),
       logs: mergeMap(a.logs, b.logs),
       blocks: mergeMap(a.blocks, b.blocks),
+      rounds: mergeMap(a.rounds, b.rounds),
+      mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
     };
   }
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental]);
   }
 
 
@@ -382,8 +387,11 @@
       return B("home", "home", short ? "Home session: 15-minute version" : "Home session: slam ball + bands", total, list,
         { dose: phase === "deload" ? G.GYM_PHASES.deload.dose : "Power at max intent with full rest; band sets stop with 2–3 reps left" });
     };
-    const golf = (area, mins, sfx, title) => B(area === "putting" ? "putt" : area, area, title || NAMES[area], weightMins(lv, area, mins),
-      pick([area], weightMins(lv, area, mins), areaStage(lv, area, defStage), seed + sfx, WHERE[area]));
+    // Round stats: the area with the biggest gap to scratch gets about 10% more time (unless test levels already gave it more).
+    const focus = roundFocus(s);
+    const wm = (area, mins) => { const m = weightMins(lv, area, mins); return focus && focus.area === area && m <= mins ? Math.round(mins * 1.1) : m; };
+    const golf = (area, mins, sfx, title) => B(area === "putting" ? "putt" : area, area, title || NAMES[area], wm(area, mins),
+      pick([area], wm(area, mins), areaStage(lv, area, defStage), seed + sfx, WHERE[area]), focus && focus.area === area ? { roundFocus: focus.stat } : undefined);
 
     // Year-end break: no golf.
     if (b === 9) {
@@ -522,6 +530,49 @@
   }
 
 
+
+  // ---------- rounds ----------
+  const num = v => (v === "" || v == null || Number.isNaN(Number(v))) ? null : Number(v);
+  function roundList(s) {
+    return Object.entries(s.rounds || {}).filter(([, r]) => r && !r.deleted && r.date && num(r.score) != null)
+      .map(([id, r]) => ({ id, ...r })).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+  }
+  // One round as per-18 numbers (9-hole rounds count double for totals; percentages stay as they are).
+  function roundNumbers(r) {
+    const k = Number(r.holes) === 9 ? 2 : 1;
+    const pct = (a, b) => (num(a) != null && num(b)) ? Math.round(num(a) / num(b) * 100) : null;
+    const per = v => num(v) == null ? null : num(v) * k;
+    return {
+      vsPar: num(r.par) != null ? (num(r.score) - num(r.par)) * k : null,
+      fir: pct(r.fir, r.firOf), gir: num(r.gir) != null ? Math.round(num(r.gir) / (Number(r.holes) === 9 ? 9 : 18) * 100) : null,
+      putts: per(r.putts), upd: pct(r.upd, r.updOf), sand: pct(r.sand, r.sandOf),
+      pen: per(r.pen), threeP: per(r.threeP), doubles: per(r.doubles), rushed: per(r.rushed), routine: num(r.routine),
+    };
+  }
+  function roundStats(s, n = 5) {
+    const list = roundList(s).slice(0, n);
+    const keys = ["vsPar", "fir", "gir", "putts", "upd", "sand", "pen", "threeP", "doubles", "rushed", "routine"];
+    const avg = {};
+    for (const k of keys) {
+      const v = list.map(r => roundNumbers(r)[k]).filter(x => x != null);
+      avg[k] = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null;
+    }
+    return { count: list.length, avg };
+  }
+  // Biggest gap to scratch over your last 5 rounds (needs 3). Gaps are relative, so a % stat and a count compare fairly.
+  function roundFocus(s) {
+    const st = roundStats(s, 5);
+    if (st.count < 3) return null;
+    let best = null;
+    for (const [k, b] of Object.entries(G.ROUND_BENCH)) {
+      const v = st.avg[k];
+      if (v == null || b.scratch == null) continue;
+      const gap = b.better === "high" ? (b.scratch - v) / b.scratch : (v - b.scratch) / Math.max(b.scratch, 1);
+      if (gap > 0.05 && (!best || gap > best.gap)) best = { stat: k, gap: Math.round(gap * 100) / 100, you: v, scratch: b.scratch, area: G.ROUND_AREA[k] };
+    }
+    return best;
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -582,7 +633,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, weekReview, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

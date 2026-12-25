@@ -36,6 +36,7 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape") $$(".scrim:not([hidden])").forEach(sc => closeSheet(sc.id)); });
 
   function show(v) {
+    if (v !== "play" && typeof stopBreath === "function") stopBreath();
     view = v;
     $$(".view").forEach(x => x.hidden = x.id !== "view-" + v);
     $$("#tabbar button").forEach(b => b.toggleAttribute("aria-current", b.dataset.view === v));
@@ -48,6 +49,7 @@
     if (view === "today") renderToday();
     else if (view === "week") renderWeek();
     else if (view === "library") renderLibrary();
+    else if (view === "play") renderPlay();
     else if (view === "stats") renderStats();
     else if (view === "profile") renderProfile();
   }
@@ -141,7 +143,7 @@
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
       <div class="block-head">
         <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
-        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}</div>
+        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds show a gap in ${esc(G.ROUND_BENCH[blk.roundFocus].label.toLowerCase())}</span>` : ""}</div>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
         ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
         ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
@@ -376,6 +378,181 @@
 
 
 
+
+  // ======================= Play: rounds + mental =======================
+  let playTab = "rounds", editing = null;   // editing: null, "new" or a round id
+  let breathTimer = null;
+  const RB_LABEL = { vsPar: "Score vs par", fir: "Fairways", gir: "Greens", putts: "Putts", upd: "Up-and-downs", sand: "Sand saves",
+    pen: "Penalties", threeP: "Three-putts", doubles: "Doubles or worse", rushed: "Rushed shots", routine: "Routine kept" };
+  const vsParTxt = v => v == null ? "" : v === 0 ? "level" : v > 0 ? `+${v}` : `${v}`;
+  const rid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  function renderPlay() {
+    const el = $("#view-play");
+    stopBreath();
+    el.innerHTML = `<h2 class="view-title">Play</h2>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" data-pt="rounds" aria-pressed="${playTab === "rounds"}">Rounds</button>
+        <button type="button" role="tab" data-pt="mental" aria-pressed="${playTab === "mental"}">Mental</button>
+      </div>
+      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : mentalHTML()}`;
+    $$("[data-pt]").forEach(b => b.onclick = () => { playTab = b.dataset.pt; editing = null; renderPlay(); });
+    if (playTab === "rounds") editing ? bindRoundForm() : bindRounds(); else bindMental();
+  }
+
+  // ---------- rounds list ----------
+  function roundsHTML() {
+    const list = P.roundList(S), st = P.roundStats(S, 5), focus = P.roundFocus(S);
+    const rows = Object.entries(G.ROUND_BENCH).map(([k, b]) => {
+      const v = st.avg[k];
+      const vs = v == null ? "" : (b.better === "high" ? v >= b.scratch : v <= b.scratch) ? "at or better than scratch" : "behind scratch";
+      return `<tr><th scope="row">${esc(b.label)}</th><td><b>${v == null ? "–" : v + b.unit}</b></td><td>${b.scratch}${b.unit}</td><td>${b.tour == null ? "–" : b.tour + b.unit}${b.estimate === "tour" ? "*" : ""}</td><td class="vs" data-ok="${vs === "at or better than scratch"}">${v == null ? "" : vs === "behind scratch" ? "behind" : "on par"}</td></tr>`;
+    }).join("");
+    return `<button type="button" class="primary wide" id="newRound">Log a round</button>
+      ${st.count ? `<div class="card">
+        <h3>Last ${st.count} round${st.count === 1 ? "" : "s"}</h3>
+        <p class="small">Average ${vsParTxt(st.avg.vsPar)} vs par per 18${st.avg.rushed != null ? `, ${st.avg.rushed} rushed shots` : ""}${st.avg.routine != null ? `, routine kept ${st.avg.routine}/10` : ""}.</p>
+        <table class="cmp"><thead><tr><th scope="col">Per 18</th><th scope="col">You</th><th scope="col">Scratch</th><th scope="col">Tour</th><th scope="col"><span class="sr">Against scratch</span></th></tr></thead><tbody>${rows}</tbody></table>
+        <p class="small muted">*Estimate. Sources: <a href="${G.ROUND_BENCH.fir.src.url}" target="_blank" rel="noopener">${esc(G.ROUND_BENCH.fir.src.label)}</a>; <a href="${G.ROUND_BENCH.upd.src.url}" target="_blank" rel="noopener">${esc(G.ROUND_BENCH.upd.src.label)}</a>.</p>
+        ${focus ? `<div class="level" data-k="steady"><b>Biggest gap: ${esc(G.ROUND_BENCH[focus.stat].label.toLowerCase())}</b>You average ${focus.you}${G.ROUND_BENCH[focus.stat].unit} against scratch ${focus.scratch}${G.ROUND_BENCH[focus.stat].unit}. ${esc(G.AREAS[focus.area] || focus.area)} sessions get about 10% more time until it closes.</div>`
+          : st.count < 3 ? `<p class="small">Log ${3 - st.count} more round${3 - st.count === 1 ? "" : "s"} and Golf Buddy starts steering practice toward your biggest gap.</p>` : ""}
+      </div>` : `<div class="card"><h3>No rounds yet</h3><p>Log every round you play: score, fairways, greens, putts, up-and-downs and rushed shots. After 3 rounds, the plan steers practice toward where you lose the most against scratch.</p></div>`}
+      ${list.length ? `<h3 class="sec-title">Your rounds</h3><div class="sheet-blocks">${list.map(r => { const n = P.roundNumbers(r);
+        return `<button type="button" class="round-row" data-rid="${esc(r.id)}"><span class="rr-score"><b>${esc(r.score)}</b><em>${esc(vsParTxt(num0(r.score) - num0(r.par)))}</em></span>
+          <span class="rr-info"><b>${esc(r.course || "Round")}${Number(r.holes) === 9 ? " (9 holes)" : ""}</b><span>${esc(fmt(r.date, { weekday: "short", day: "numeric", month: "short" }))}${[n.fir != null ? `fairways ${n.fir}%` : "", r.gir !== "" && r.gir != null ? `greens ${r.gir}` : "", r.putts !== "" && r.putts != null ? `${r.putts} putts` : "", r.rushed !== "" && r.rushed != null ? `${r.rushed} rushed` : ""].filter(Boolean).map(x => ", " + x).join("")}</span></span></button>`; }).join("")}</div>` : ""}`;
+  }
+  const num0 = v => Number(v) || 0;
+  function bindRounds() {
+    $("#newRound").onclick = () => { editing = "new"; renderPlay(); };
+    $$(".round-row").forEach(b => b.onclick = () => { editing = b.dataset.rid; renderPlay(); });
+  }
+
+  // ---------- round form ----------
+  function roundFormHTML() {
+    const r = editing === "new" ? { date: todayISO(), holes: 18, par: 72, firOf: 14 } : (S.rounds[editing] || {});
+    const f = (k, label, attrs = "", hint = "") => `<div class="field"><label for="rf-${k}">${label}</label><input id="rf-${k}" name="${k}" inputmode="numeric" type="number" ${attrs} value="${esc(r[k] ?? "")}">${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+    const pair = (a, b, label) => `<div class="field"><label for="rf-${a}">${label}</label><span class="pair"><input id="rf-${a}" name="${a}" type="number" inputmode="numeric" min="0" value="${esc(r[a] ?? "")}" aria-label="${label}: made"><span>out of</span><input name="${b}" type="number" inputmode="numeric" min="0" value="${esc(r[b] ?? "")}" aria-label="${label}: tried"></span></div>`;
+    return `<form class="card round-form" id="roundForm" novalidate>
+      <h3>${editing === "new" ? "Log a round" : "Edit round"}</h3>
+      <p class="small muted">Only the date and score are needed. The rest helps the plan find where you lose shots.</p>
+      <div class="grid2">
+        <div class="field"><label for="rf-date">Date</label><input id="rf-date" name="date" type="date" required value="${esc(r.date || "")}"></div>
+        <div class="field"><label for="rf-holes">Holes</label><select id="rf-holes" name="holes"><option value="18" ${Number(r.holes) !== 9 ? "selected" : ""}>18</option><option value="9" ${Number(r.holes) === 9 ? "selected" : ""}>9</option></select></div>
+      </div>
+      <div class="field"><label for="rf-course">Course</label><input id="rf-course" name="course" type="text" maxlength="60" autocomplete="off" value="${esc(r.course || "")}" placeholder="Luttrellstown"></div>
+      <div class="grid2">${f("score", "Score", 'min="20" max="200" required')}${f("par", "Par", 'min="27" max="80"')}</div>
+      <h4>Long game</h4>
+      ${pair("fir", "firOf", "Fairways hit")}
+      ${f("gir", "Greens in regulation", 'min="0" max="18"')}
+      <h4>Short game and putting</h4>
+      ${pair("upd", "updOf", "Up-and-downs")}
+      ${pair("sand", "sandOf", "Sand saves")}
+      <div class="grid2">${f("putts", "Putts", 'min="0" max="80"')}${f("threeP", "Three-putts", 'min="0" max="18"')}</div>
+      <h4>Mistakes and mind</h4>
+      <div class="grid2">${f("pen", "Penalty shots", 'min="0" max="30"')}${f("doubles", "Doubles or worse", 'min="0" max="18"')}</div>
+      <div class="grid2">${f("rushed", "Rushed shots", 'min="0" max="80"', "Hit without your full routine")}${f("routine", "Routine kept (0–10)", 'min="0" max="10"')}</div>
+      <div class="field"><label for="rf-good">What went well</label><textarea id="rf-good" name="good" rows="2" maxlength="300">${esc(r.good || "")}</textarea></div>
+      <div class="field"><label for="rf-cost">What cost shots</label><textarea id="rf-cost" name="cost" rows="2" maxlength="300">${esc(r.cost || "")}</textarea></div>
+      <p class="form-err" id="rfErr" role="alert" hidden></p>
+      <div class="sheet-acts"><button type="button" class="ghost" id="rfCancel">Cancel</button><button type="submit" class="primary">Save round</button></div>
+      ${editing !== "new" ? `<button type="button" class="link-btn danger" id="rfDelete">Delete round</button>` : ""}
+    </form>`;
+  }
+  function bindRoundForm() {
+    const form = $("#roundForm");
+    $("#rfCancel").onclick = () => { editing = null; renderPlay(); };
+    if ($("#rfDelete")) $("#rfDelete").onclick = () => {
+      if (!confirm("Delete this round?")) return;
+      S.rounds[editing] = { t: now(S.rounds[editing]), deleted: true };
+      editing = null; commit(); toast("Round deleted");
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(form).entries());
+      const err = $("#rfErr");
+      const bad = msg => { err.textContent = msg; err.hidden = false; };
+      if (!d.date) return bad("Add the date of the round.");
+      const score = Number(d.score);
+      if (!d.score || score < 20 || score > 200) return bad("Add your score (the total strokes).");
+      for (const [a, b, label] of [["fir", "firOf", "fairways"], ["upd", "updOf", "up-and-downs"], ["sand", "sandOf", "sand saves"]])
+        if (d[a] !== "" && d[b] !== "" && Number(d[a]) > Number(d[b])) return bad(`You can't make more ${label} than you tried.`);
+      if (d.gir !== "" && Number(d.gir) > Number(d.holes)) return bad(`Greens in regulation can't be more than ${d.holes}.`);
+      const id = editing === "new" ? rid() : editing;
+      const rec = { t: now(S.rounds[id]), date: d.date, course: d.course.trim(), holes: Number(d.holes) };
+      for (const k of ["score", "par", "fir", "firOf", "gir", "putts", "upd", "updOf", "sand", "sandOf", "pen", "threeP", "doubles", "rushed", "routine"])
+        rec[k] = d[k] === "" ? "" : Number(d[k]);
+      rec.good = d.good.trim(); rec.cost = d.cost.trim();
+      S.rounds[id] = rec;
+      const wasNew = editing === "new";
+      editing = null;
+      commit();
+      toast(wasNew ? "Round saved" : "Round updated");
+    };
+    $("#rf-holes").onchange = e => { const p = $("#rf-par"), fo = form.querySelector("[name=firOf]");
+      if (e.target.value === "9") { if (p.value === "72") p.value = 36; if (fo.value === "14") fo.value = 7; }
+      else { if (p.value === "36") p.value = 72; if (fo.value === "7") fo.value = 14; } };
+  }
+
+  // ---------- mental ----------
+  function srcLinks(list) { return list.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a>`).join("; "); }
+  function mentalHTML() {
+    const M = G.MENTAL, sess = P.session(S, todayISO()), B = G.BLOCKS[sess.blockNo];
+    const st = P.roundStats(S, 5);
+    return `<div class="card">
+        <h3>Your routine</h3><p class="small">${esc(M.routine.intro)}</p>
+        ${M.routine.boxes.map(b => `<div class="box-row"><b>${esc(b.name)}</b><p class="small muted">${esc(b.hint)}</p>
+          <label class="sr" for="mc-${b.key}">Your ${esc(b.name)} cue</label>
+          <textarea id="mc-${b.key}" data-cue="${b.key}" rows="2" maxlength="200" placeholder="${esc(b.def)}">${esc(S.mental[b.key] || "")}</textarea></div>`).join("")}
+        <p class="small muted src">${srcLinks(M.routine.src)}</p>
+      </div>
+      <div class="card reset-card">
+        <h3>After a bad shot</h3><p class="small">${esc(M.reset.intro)}</p>
+        <ol class="reset-steps">${M.reset.steps.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+        ${st.avg.rushed != null ? `<p class="small"><b>Rushed shots:</b> ${st.avg.rushed} per round over your last ${st.count}. The aim is 0.</p>` : ""}
+        <p class="small muted src">${srcLinks(M.reset.src)}</p>
+      </div>
+      <div class="card breath-card">
+        <h3>Breathing: ${esc(M.breathing.name)}</h3>
+        <p class="small">${esc(M.breathing.how)}</p>
+        <div class="breath" id="breath" aria-live="polite"><b id="brPhase">Ready</b><span id="brLeft"></span><i class="br-bar"><i id="brFill"></i></i></div>
+        <div class="sheet-acts"><button type="button" class="ghost" data-br="60">1 minute</button><button type="button" class="ghost" data-br="300">5 minutes</button><button type="button" class="ghost" id="brStop" hidden>Stop</button></div>
+        <p class="small muted">${esc(M.breathing.why)} Use 1 minute on the course, 5 minutes as a daily session.</p>
+        <p class="small muted src">${srcLinks(M.breathing.src)}</p>
+      </div>
+      ${B ? `<div class="card"><h3>This block: ${esc(B.skill)}</h3><p class="small">Block ${sess.blockNo}, ${esc(B.name)}. Mental drills in your sessions:</p>
+        <div class="chips">${B.mental.map(id => P.byId[id] ? `<button type="button" class="chip" data-drill="${id}">${esc(P.byId[id].name)}</button>` : "").join("")}</div></div>` : ""}`;
+  }
+  function bindMental() {
+    let tmr = null;
+    $$("[data-cue]").forEach(t => t.oninput = () => {
+      clearTimeout(tmr);
+      tmr = setTimeout(() => { S.mental = { ...S.mental, [t.dataset.cue]: t.value.trim(), t: now(S.mental) }; saveLocal(); markDirty(); }, 600);
+    });
+    $$("[data-br]").forEach(b => b.onclick = () => startBreath(Number(b.dataset.br)));
+    $("#brStop").onclick = () => { stopBreath(); $("#brPhase").textContent = "Stopped"; $("#brLeft").textContent = ""; };
+    $$("[data-drill]").forEach(c => c.onclick = () => openDrill(c.dataset.drill));
+  }
+  function startBreath(total) {
+    stopBreath();
+    const phases = G.MENTAL.breathing.phases, cycle = phases.reduce((a, p) => a + p[1], 0);
+    const t0 = Date.now();
+    $("#brStop").hidden = false;
+    const tick = () => {
+      const el = (Date.now() - t0) / 1000;
+      if (!$("#brPhase")) return stopBreath();
+      if (el >= total) { stopBreath(); $("#brPhase").textContent = "Done"; $("#brLeft").textContent = "Notice how you feel."; $("#brFill").style.width = "0"; return; }
+      let c = el % cycle, i = 0;
+      while (c >= phases[i][1]) { c -= phases[i][1]; i++; }
+      $("#brPhase").textContent = phases[i][0];
+      $("#brLeft").textContent = `${Math.ceil(total - el)} s left`;
+      const fill = i < 2 ? ((phases.slice(0, i).reduce((a, p) => a + p[1], 0) + c) / (phases[0][1] + phases[1][1])) : 1 - c / phases[2][1];
+      $("#brFill").style.width = Math.round(fill * 100) + "%";
+    };
+    tick();
+    breathTimer = setInterval(tick, 200);
+  }
+  function stopBreath() { if (breathTimer) clearInterval(breathTimer); breathTimer = null; const s2 = $("#brStop"); if (s2) s2.hidden = true; }
+
   // ======================= Stats =======================
   let statsOffset = 0;   // 0 = this programme week, -1 = last week, ...
   const shortDate = iso => fmt(iso, { day: "numeric", month: "short" });
@@ -499,7 +676,15 @@
     const curW = P.weekIndex(S, todayISO());
     let nextTest = null;
     for (let w = Math.max(0, curW); w < curW + 60; w++) if (w === 0 || P.isTestWeek(w)) { nextTest = P.addDays(S.profile.start, w * 7); break; }
-    return `${cards ? `<h3 class="sec-title">Tests</h3>${cards}` : ""}
+    const rl = P.roundList(S).slice().reverse();
+    const roundCard = (title, unit, pts, B, low) => pts.length ? `<div class="card chart-card"><h3>${title}</h3><p class="small muted">${unit}${low ? ". Lower is better" : ""}</p>
+      ${chartSVG(title, pts, title, B)}<p class="chart-cap small" aria-live="polite">Tap a point to see it.</p>
+      <div class="hist">${pts.slice().reverse().map(p => `<span>${esc(shortDate(p.date))}: ${esc(p.score)}</span>`).join("")}</div></div>` : "";
+    const ptsOf = k => rl.map(r => ({ date: r.date, score: P.roundNumbers(r)[k] })).filter(p => p.score != null);
+    const rounds = roundCard("Score vs par", "Per 18 holes", ptsOf("vsPar"), { scratch: 0 }, true)
+      + roundCard("Rushed shots", "Shots hit without your full routine, per 18", ptsOf("rushed"), null, true);
+    return `${rounds ? `<h3 class="sec-title">Rounds</h3>${rounds}` : ""}
+      ${cards ? `<h3 class="sec-title">Tests</h3>${cards}` : ""}
       ${todo.length ? `<div class="card"><h3>Not tested yet</h3><p class="small">${nextTest ? `Next testing week starts ${esc(fmt(nextTest))}. ` : ""}Results show up here as charts, with scratch and tour lines where there's a published number.</p>
         <p class="small muted">${todo.map(x => esc(x.d.name)).join(", ")}.</p></div>` : ""}`;
   }
@@ -639,7 +824,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.4, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.5, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

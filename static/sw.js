@@ -1,5 +1,5 @@
 // Golf Buddy offline cache — bump VERSION when shipping a new release.
-const VERSION = "gb-v0.4.0";
+const VERSION = "gb-v0.5.0";
 const ASSETS = ["/", "/static/app.css", "/static/data.js", "/static/plan.js", "/static/roster.js", "/static/sync.js", "/static/app.js", "/static/icon.svg", "/static/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", e => {
