@@ -731,3 +731,17 @@ test("calendar file: valid lines, escaped text, alarms, folded long lines", () =
   assert.match(ics, /TRIGGER:-PT30M/);
   assert.ok(ics.split("\r\n").every(l => l.length <= 75));
 });
+
+// ---------------------------------------------------------------- Handicap (v0.18)
+test("handicap index: plus handicaps, WHS range, sorted history, sync and coach summary", () => {
+  assert.equal(P.parseIndex("12.4"), 12.4); assert.equal(P.parseIndex("+1.2"), -1.2); assert.equal(P.parseIndex("8"), 8);
+  assert.equal(P.parseIndex("12,4"), 12.4); assert.equal(P.parseIndex("55"), null); assert.equal(P.parseIndex("abc"), null);
+  assert.equal(P.showIndex(-1.2), "+1.2"); assert.equal(P.showIndex(12), "12.0");
+  const s = P.blankState(); s.profile.start = "2026-11-02";
+  s.handicaps = { a: { t: 1, date: "2026-12-10", index: 14.1 }, b: { t: 1, date: "2026-11-10", index: 15.3 }, c: { t: 2, deleted: true } };
+  assert.deepEqual(P.handicapList(P.normState(s)).map(h => h.index), [15.3, 14.1]);
+  const b2 = P.normState(JSON.parse(JSON.stringify(s))); b2.handicaps.d = { t: 5, date: "2026-12-20", index: 13.6 }; b2.hcpGoal = { t: 3, value: 5 };
+  const m = P.normState(P.mergeStates(s, b2));
+  assert.equal(P.handicapList(m).length, 3); assert.equal(m.hcpGoal.value, 5);
+  assert.equal(P.coachSnapshot(m, "2026-12-25").handicap.history.length, 3);
+});

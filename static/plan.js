@@ -61,6 +61,8 @@
       share: { t: 0, on: false, id: null, key: null },   // coach view link (key stays on your devices and in the link)     // Kiran speed block started on demand (6 weeks from start)
       swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
       weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
+      handicaps: {}, // id -> {t, date, index (plus handicaps negative), deleted}
+      hcpGoal: { t: 0, value: null },
       events: {},    // id -> {t, name, course, date (first day), days 1-4, priority A|B|C, deleted}  // your own routine cues
       roster: null,  // Roster Buddy link: {t, origin, id, key, from, to, days{date: LD|N|AL|SD|SICK|REST}, times{date: [start, end]}, updatedAt}
     };
@@ -75,7 +77,8 @@
     out.profile.equipment.clubs = { ...b.profile.equipment.clubs, ...(((s.profile || {}).equipment || {}).clubs || {}) };
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
-    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events", "swaps"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events", "swaps", "handicaps"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.hcpGoal = { ...b.hcpGoal, ...((s.hcpGoal && typeof s.hcpGoal === "object") ? s.hcpGoal : {}) };
     out.share = { ...b.share, ...((s.share && typeof s.share === "object") ? s.share : {}) };
     out.kiran = { ...b.kiran, ...((s.kiran && typeof s.kiran === "object") ? s.kiran : {}) };
     out.weather = { ...b.weather, ...((s.weather && typeof s.weather === "object") ? s.weather : {}) };
@@ -101,6 +104,8 @@
       blocks: mergeMap(a.blocks, b.blocks),
       rounds: mergeMap(a.rounds, b.rounds),
       events: mergeMap(a.events, b.events),
+      handicaps: mergeMap(a.handicaps, b.handicaps),
+      hcpGoal: (b.hcpGoal.t || 0) > (a.hcpGoal.t || 0) ? b.hcpGoal : a.hcpGoal,
       swaps: mergeMap(a.swaps, b.swaps),
       kiran: (b.kiran.t || 0) > (a.kiran.t || 0) ? b.kiran : a.kiran,
       share: (b.share.t || 0) > (a.share.t || 0) ? b.share : a.share,
@@ -113,7 +118,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran, s.share, s.reminders]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran, s.share, s.reminders, sort(s.handicaps), s.hcpGoal]);
   }
 
 
@@ -789,6 +794,7 @@
       consistency: { d7: completion(s, today, 7), d28: completion(s, today, 28) },
       levels: G.LEVELS.map(L => ({ label: L.label, level: lv[L.area].level, last: lv[L.area].last, next: lv[L.area].next, better: L.better })),
       tests,
+      handicap: { history: handicapList(s).slice(-12), goal: s.hcpGoal.value },
       rounds: roundList(s).slice(0, 10).map(r => ({ date: r.date, course: r.course || "", holes: r.holes, score: r.score, par: r.par, n: roundNumbers(r) })),
       strokes: strokesLost(s, 5),
       events: eventList(s).filter(e => addDays(e.date, e.days - 1) >= today).slice(0, 5).map(e => ({ name: e.name, date: e.date, days: e.days, kind: G.TAPER[e.priority].label })),
@@ -904,6 +910,21 @@
     return lines.map(fold).join("\r\n") + "\r\n";
   }
 
+
+  // ---------- handicap index (World Handicap System) ----------
+  // Plus handicaps ("+1.2") are stored as negative numbers; 54.0 is the WHS maximum.
+  function parseIndex(v) {
+    const t = String(v || "").trim().replace(",", ".");
+    if (!/^\+?\d{1,2}(\.\d)?$/.test(t)) return null;
+    const n = Number(t.replace("+", "")) * (t.startsWith("+") ? -1 : 1);
+    return n >= -10 && n <= 54 ? Math.round(n * 10) / 10 : null;
+  }
+  const showIndex = n => n == null ? "" : n < 0 ? `+${Math.abs(n).toFixed(1)}` : n.toFixed(1);
+  function handicapList(s) {
+    return Object.entries(s.handicaps || {}).filter(([, h]) => h && !h.deleted && h.date && typeof h.index === "number")
+      .map(([id, h]) => ({ id, date: h.date, index: h.index })).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -964,7 +985,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, reminderEvents, toICS, REMIND_DEFAULT, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, reminderEvents, toICS, REMIND_DEFAULT, parseIndex, showIndex, handicapList, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

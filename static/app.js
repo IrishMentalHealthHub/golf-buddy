@@ -755,6 +755,7 @@
       return `<tr><th scope="row">${esc(b.label)}</th><td><b>${v == null ? "–" : v + b.unit}</b></td><td>${b.scratch}${b.unit}</td><td>${b.tour == null ? "–" : b.tour + b.unit}${b.estimate === "tour" ? "*" : ""}</td><td class="vs" data-ok="${vs === "at or better than scratch"}">${v == null ? "" : vs === "behind scratch" ? "behind" : "on par"}</td></tr>`;
     }).join("");
     return `<button type="button" class="primary wide" id="newRound">Log a round</button>
+      ${handicapHTML()}
       ${st.count ? `<div class="card">
         <h3>Last ${st.count} round${st.count === 1 ? "" : "s"}</h3>
         <p class="small">Average ${vsParTxt(st.avg.vsPar)} vs par per 18${st.avg.rushed != null ? `, ${st.avg.rushed} rushed shots` : ""}${st.avg.routine != null ? `, routine kept ${st.avg.routine}/10` : ""}.</p>
@@ -781,7 +782,37 @@
       </div>
       <p class="small muted">Positive means shots lost, negative means shots gained. Putting and penalties come straight from your scorecard; the rest of the gap is shared between long game and short game by how far your greens and up-and-downs trail scratch, so it's an estimate${sl.partial ? ". Add greens and up-and-downs to your rounds for a better split" : ""}. Shot-by-shot strokes gained (Mark Broadie's method) needs every shot's position, which a scorecard doesn't have.</p></div>`;
   }
+  function handicapHTML() {
+    const list = P.handicapList(S), cur = list[list.length - 1], first = list[0], goal = S.hcpGoal.value;
+    const change = cur && first && list.length > 1 ? Math.round((cur.index - first.index) * 10) / 10 : null;
+    return `<div class="card hcp-card"><h3>Handicap index</h3>
+      ${cur ? `<div class="hero"><b>${esc(P.showIndex(cur.index))}</b><span>since ${esc(shortDate(cur.date))}${change != null ? `. ${change < 0 ? "Down" : change > 0 ? "Up" : "No change"} ${Math.abs(change)} since ${esc(shortDate(first.date))}` : ""}</span></div>`
+        : `<p class="small">Log your Golf Ireland handicap index each time it updates, and track it against your goal.</p>`}
+      ${goal != null ? `<p class="small">Goal: <b>${esc(P.showIndex(goal))}</b>${cur ? ` (${Math.abs(Math.round((cur.index - goal) * 10) / 10)} to go)` : ""}</p>` : ""}
+      <div class="grid2">
+        <div class="field"><label for="hcpVal">New index</label><input id="hcpVal" inputmode="decimal" placeholder="e.g. 12.4 or +1.2" autocomplete="off"></div>
+        <div class="field"><label for="hcpDate">Date</label><input id="hcpDate" type="date" value="${todayISO()}"></div>
+      </div>
+      <div class="sheet-acts"><button type="button" class="primary" id="hcpAdd">Save index</button></div>
+      <div class="field"><label for="hcpGoal">Goal index</label><input id="hcpGoal" inputmode="decimal" placeholder="e.g. 5.0" value="${esc(goal != null ? P.showIndex(goal) : "")}"></div>
+      ${list.length ? `<div class="hist">${list.slice().reverse().slice(0, 8).map(h => `<span>${esc(shortDate(h.date))}: ${esc(P.showIndex(h.index))} <button type="button" class="hcp-del" data-hdel="${esc(h.id)}" aria-label="Delete ${esc(P.showIndex(h.index))} on ${esc(shortDate(h.date))}">×</button></span>`).join("")}</div>` : ""}
+    </div>`;
+  }
   function bindRounds() {
+    $("#hcpAdd").onclick = () => {
+      const v = P.parseIndex($("#hcpVal").value), d = $("#hcpDate").value;
+      if (v == null) return toast("Enter an index like 12.4, or +1.2 for a plus handicap (up to 54.0)");
+      if (!d) return toast("Pick the date it changed");
+      const id = "h" + Date.now().toString(36);
+      S.handicaps[id] = { date: d, index: v, t: now(null) };
+      commit(); toast(`Handicap index ${P.showIndex(v)} saved`);
+    };
+    $("#hcpGoal").onchange = e => {
+      const raw = e.target.value.trim(), v = raw === "" ? null : P.parseIndex(raw);
+      if (raw !== "" && v == null) return toast("Enter a goal like 5.0 or +1.0");
+      S.hcpGoal = { value: v, t: now(S.hcpGoal) }; commit();
+    };
+    $$("[data-hdel]").forEach(b => b.onclick = () => { if (!confirm("Delete this handicap entry?")) return; S.handicaps[b.dataset.hdel] = { deleted: true, t: now(S.handicaps[b.dataset.hdel]) }; commit(); });
     $$(".sg-bar i").forEach(i => { i.style.width = i.dataset.w + "%"; });
     $("#newRound").onclick = () => { editing = "new"; renderPlay(); };
     $$(".round-row").forEach(b => b.onclick = () => { editing = b.dataset.rid; renderPlay(); });
@@ -1325,6 +1356,7 @@
     const refs = [];
     if (B && B.scratch != null) refs.push({ k: "Scratch", v: B.scratch });
     if (B && B.tour != null) refs.push({ k: "Tour", v: B.tour });
+    if (B && B.goal != null) refs.push({ k: "Goal", v: B.goal });
     let lo = Math.min(...vals, ...refs.map(r => r.v)), hi = Math.max(...vals, ...refs.map(r => r.v));
     if (lo === hi) { lo -= 1; hi += 1; }
     const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
@@ -1376,7 +1408,9 @@
       ${chartSVG(title, pts, title, B)}<p class="chart-cap small" aria-live="polite">Tap a point to see it.</p>
       <div class="hist">${pts.slice().reverse().map(p => `<span>${esc(shortDate(p.date))}: ${esc(p.score)}</span>`).join("")}</div></div>` : "";
     const ptsOf = k => rl.map(r => ({ date: r.date, score: P.roundNumbers(r)[k] })).filter(p => p.score != null);
-    const rounds = roundCard("Score vs par", "Per 18 holes", ptsOf("vsPar"), { scratch: 0 }, true)
+    const hl = P.handicapList(S).map(h => ({ date: h.date, score: h.index }));
+    const rounds = roundCard("Handicap index", "Plus handicaps show below 0", hl, { scratch: 0, ...(S.hcpGoal.value != null ? { goal: S.hcpGoal.value } : {}) }, true)
+      + roundCard("Score vs par", "Per 18 holes", ptsOf("vsPar"), { scratch: 0 }, true)
       + roundCard("Rushed shots", "Shots hit without your full routine, per 18", ptsOf("rushed"), null, true);
     return `${rounds ? `<h3 class="sec-title">Rounds</h3>${rounds}` : ""}
       ${cards ? `<h3 class="sec-title">Tests</h3>${cards}` : ""}
@@ -1523,7 +1557,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.17, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.18, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

@@ -2,6 +2,12 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.18.0: handicap tracker
+
+- Play, Rounds: log your Golf Ireland handicap index each time it changes (World Handicap System format, up to 54.0,
+  plus handicaps like +1.2), set a goal, see the change since your first entry, delete mistakes.
+- Stats: a handicap chart with your goal and scratch lines. The coach view shows it too. Syncs across devices.
+
 ## v0.17.0: calendar reminders
 
 - Profile, Reminders: "Add the next 2 weeks to my calendar" downloads a calendar file with alerts: morning check-in,

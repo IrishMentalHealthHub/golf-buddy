@@ -462,3 +462,8 @@ body.coach { padding-bottom: 24px; }
 .rm-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule-soft); font-size: 15px; }
 .rm-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--green); }
 .rm-row input[type="time"] { background: var(--paper2); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; font: 700 15px var(--cond); }
+
+/* ---------- handicap (v0.18) ---------- */
+.chart .ref-goal { stroke: var(--green); }
+.hcp-card .hero b { font-size: 48px; }
+.hcp-del { background: none; border: 0; color: var(--ink3); font-size: 16px; padding: 0 2px 0 4px; }
