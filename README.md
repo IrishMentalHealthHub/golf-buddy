@@ -2,6 +2,15 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.9.0: Kiran speed block on demand
+
+- Profile, Kiran speed block: start his 6-week block this week or next, any time of year (block 3 already uses it).
+- Gym becomes his speed circuit for 6 programme weeks, 3 gym sessions a week, each ending with max-intent swings
+  (Golf Buddy runs it as 2 weeks muscle, 2 max strength, 2 contrast). Golf practice carries on as normal; testing weeks stay
+  deloads; tapers still apply. Today shows "Kiran speed block, week x of 6". Stop it any time. Syncs across devices.
+- Card notes his research page result (5 golfers, +8.4 mph average, no control group) and reminds you to test clubhead
+  speed in week 1 and week 6.
+
 ## v0.8.0: swing videos
 
 - Play, Videos: record a swing with the phone camera or pick one from the gallery, label the club and camera angle

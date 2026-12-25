@@ -584,3 +584,29 @@ test("videos: lines stored as fractions, angles measured from flat, clips groupe
   assert.equal(g.Driver[0].created, 2);
   assert.equal(V.label({ club: "Driver", angle: "dtl" }), "Driver, Down the line");
 });
+
+// ---------------------------------------------------------------- Kiran speed block on demand (v0.9)
+test("Kiran block on demand: 6 weeks of his circuit, 3 gym sessions a week, then back to normal", () => {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  s.profile.week = ["work", "off", "short", "work", "off", "short", "off"];
+  const ws = "2026-12-21";                                // week 7 (block 2, week 1)
+  assert.equal(P.kiranWeek(s, 7), 0);
+  s.kiran = { on: true, start: "2026-12-23", t: 1 };      // any day in the week starts that week
+  assert.equal(P.kiranWeek(s, 7), 1);
+  assert.equal(P.kiranWeek(s, 9), 3);
+  assert.equal(P.kiranWeek(s, 11), 5);
+  assert.equal(P.kiranWeek(s, 12), 0);                    // block 2's testing week stays a deload
+  assert.equal(P.kiranWeek(s, 13), 0);                    // six weeks are over
+  const slots = P.weekSlots(s, ws);
+  assert.equal(Object.values(slots.gym).filter(x => x === "full").length, 3);
+  const gymDay = Object.keys(slots.gym).find(d => slots.gym[d] === "full");
+  const g = P.session(s, gymDay).blocks.find(b => b.area === "gym");
+  assert.match(g.title, /Kiran/);
+  assert.equal(P.session(s, gymDay).kiranWeek, 1);
+  const st = P.kiranStatus(s, "2026-12-25");
+  assert.equal(st.week, 1); assert.equal(st.start, ws); assert.equal(st.end, P.addDays(ws, 41));
+  s.kiran = { on: false, start: null, t: 2 };
+  assert.equal(P.kiranWeek(s, 7), 0);
+  assert.equal(P.kiranStatus(s, "2026-12-25"), null);
+});

@@ -370,3 +370,4 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .vid-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .vid-pair .vid { max-height: 46vh; }
 .vid-pair p { margin: 0 0 4px; font-size: 13px; }
+.kiran-card { border-color: #ecd37c; }

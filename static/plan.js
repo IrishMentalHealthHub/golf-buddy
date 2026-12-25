@@ -56,6 +56,7 @@
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
       rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
       mental: { t: 0, think: "", play: "", memory: "" },
+      kiran: { t: 0, on: false, start: null },     // Kiran speed block started on demand (6 weeks from start)
       swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
       weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
       events: {},    // id -> {t, name, course, date (first day), days 1-4, priority A|B|C, deleted}  // your own routine cues
@@ -73,6 +74,7 @@
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
     for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events", "swaps"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.kiran = { ...b.kiran, ...((s.kiran && typeof s.kiran === "object") ? s.kiran : {}) };
     out.weather = { ...b.weather, ...((s.weather && typeof s.weather === "object") ? s.weather : {}) };
     out.mental = { ...b.mental, ...((s.mental && typeof s.mental === "object") ? s.mental : {}) };
     out.roster = normRoster(s.roster);
@@ -97,6 +99,7 @@
       rounds: mergeMap(a.rounds, b.rounds),
       events: mergeMap(a.events, b.events),
       swaps: mergeMap(a.swaps, b.swaps),
+      kiran: (b.kiran.t || 0) > (a.kiran.t || 0) ? b.kiran : a.kiran,
       weather: (b.weather.t || 0) > (a.weather.t || 0) ? b.weather : a.weather,
       mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
@@ -105,7 +108,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran]);
   }
 
 
@@ -180,6 +183,25 @@
     if (isTestWeek(w)) return "deload";
     return G.BLOCKS[b].gym[weekInBlock(w) - 1];
   }
+  // Kiran's speed block on demand: 6 programme weeks from the week it starts. Gym becomes his circuit, 3 sessions a week.
+  // Testing weeks stay deloads and the year-end break stays a break.
+  const KIRAN_WEEKS = ["kiran1", "kiran1", "kiran2", "kiran2", "kiran3", "kiran3"];
+  function kiranWeek(s, w) {
+    const k = s.kiran;
+    if (!k || !k.on || !k.start || !s.profile.start) return 0;
+    const i = w - weekIndex(s, k.start);
+    if (i < 0 || i > 5 || w <= 0 || isTestWeek(w) || blockOf(w) === 9) return 0;
+    return i + 1;
+  }
+  const phaseFor = (s, w) => { const kw = kiranWeek(s, w); return kw ? KIRAN_WEEKS[kw - 1] : gymPhase(w); };
+  function kiranStatus(s, today) {
+    const k = s.kiran;
+    if (!k || !k.on || !k.start) return null;
+    const w0 = weekIndex(s, k.start), w = weekIndex(s, today);
+    const end = addDays(weekStart(s, k.start), 6 * 7 - 1);
+    return { start: weekStart(s, k.start), end, week: w - w0 + 1, upcoming: w < w0, done: w > w0 + 5, active: kiranWeek(s, w) };
+  }
+
   function blockName(w) {
     if (w < 0) return "Not started";
     if (w === 0) return "Baseline week";
@@ -247,9 +269,10 @@
   function weekSlots(s, start) {
     const w = weekIndex(s, start);
     const b = blockOf(w);
-    const phase = gymPhase(w);
+    const phase = phaseFor(s, w);
     const B = G.BLOCKS[b] || { full: 0, home: 0 };
-    const fullTarget = b === 9 ? 1 : B.full, homeTarget = b === 9 ? 0 : B.home;
+    const kw = kiranWeek(s, w);
+    const fullTarget = b === 9 ? 1 : kw ? Math.max(3, B.full) : B.full, homeTarget = b === 9 || kw ? 0 : B.home;
     const days = [...Array(7)].map((_, i) => addDays(start, i));
     const types = days.map(d => dayType(s, d));
     const gym = {}, speed = {};
@@ -438,11 +461,11 @@
     if (!s.profile.start || pd < 0) return { preStart: true, date, type, blocks: [] };
     const w = Math.floor(pd / 7);
     const b = blockOf(w), wib = weekInBlock(w);
-    const phase = gymPhase(w);
+    const phase = phaseFor(s, w);
     const level = dayLevel(s, date);
     const seed = `${date}`;
     const blocks = [];
-    const base = { date, type, week: w, blockNo: b, weekInBlock: wib, phase, block: blockName(w), level };
+    const base = { date, type, week: w, blockNo: b, weekInBlock: wib, phase, block: blockName(w), level, kiranWeek: kiranWeek(s, w) };
 
     if (type === "night") {
       blocks.push(B("mob", "mobility", "Gentle mobility", 10, ["k-flow"], { note: "Sleep comes first. If you're working tonight, a 20–30 minute nap beforehand helps. No hard gym, speed or long practice today." }));
@@ -726,7 +749,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;
