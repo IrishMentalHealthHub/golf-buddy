@@ -22,7 +22,7 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 # Where Roster Buddy may live: any Render app by default, plus ROSTER_ORIGIN if you host it elsewhere.
 # Golf Buddy only reads Roster Buddy's encrypted shift feed from here; nothing is sent to it.
@@ -349,6 +349,7 @@ def security_headers(resp):
         "style-src 'self' https://fonts.googleapis.com; "
         "font-src https://fonts.gstatic.com; "
         "img-src 'self' data:; "
+        "media-src 'self' blob:; "
         "script-src 'self'; "
         f"connect-src 'self' {ROSTER_ORIGINS} https://api.open-meteo.com https://geocoding-api.open-meteo.com; "
         "frame-ancestors 'none'; "

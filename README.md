@@ -2,6 +2,17 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.8.0: swing videos
+
+- Play, Videos: record a swing with the phone camera or pick one from the gallery, label the club and camera angle
+  (face-on or down the line), add a note, and link it to a drill ("Film this drill" in any drill's details).
+- Clips stay on the phone (IndexedDB). They are never uploaded or synced, so they use no Render or Neon space.
+  "Save to gallery" keeps a copy; clearing the app's data deletes them.
+- Player: quarter, half and full speed, frame-by-frame back and forward, a scrub bar, "Mark impact here", and drawn lines
+  on the frame (shaft plane, spine angle) with the angle shown.
+- Side by side: compare any two clips, play and step both together, and "Line up at impact" starts both just before their
+  impact marks.
+
 ## v0.7.0: weather check
 
 - Forecast for your place (Castleknock by default; change it in Profile, Weather) from Open-Meteo, free with no account,

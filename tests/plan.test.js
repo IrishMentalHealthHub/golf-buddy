@@ -560,3 +560,27 @@ test("tournament days are never swapped indoors", () => {
   s.swaps["2027-03-20"] = { on: true, t: 1 };
   assert.ok(!P.session(s, "2027-03-20").swapped);
 });
+
+// ---------------------------------------------------------------- Swing videos (v0.8)
+const V = require("../static/videos.js");
+test("videos: frame steps stay inside the clip", () => {
+  assert.equal(V.stepTime(1, 1, 5), 1.033);
+  assert.equal(V.stepTime(0, -1, 5), 0);
+  assert.equal(V.stepTime(4.99, 1, 5), 5);
+  assert.equal(V.stepTime(2, -1, 5, 60), 1.983);
+});
+test("videos: lining up two clips at impact", () => {
+  assert.deepEqual(V.syncStarts({ impact: 3.2 }, { impact: 2.0 }), { a: 1.7, b: 0.5, lead: 1.5 });
+  assert.deepEqual(V.syncStarts({ impact: 0.8 }, { impact: 2.5 }), { a: 0, b: 1.7, lead: 0.8 });   // short run-up
+  assert.equal(V.syncStarts({ impact: null }, { impact: 2 }), null);
+});
+test("videos: lines stored as fractions, angles measured from flat, clips grouped by club", () => {
+  const a = V.toFrac(50, 150, 200, 300), b = V.toFrac(150, 50, 200, 300);
+  assert.deepEqual(a, { x: 0.25, y: 0.5 });
+  assert.deepEqual(V.fromFrac(b, 400, 600), { x: 300, y: 100 });
+  assert.equal(V.angleDeg({ a: { x: 0, y: 1 }, b: { x: 1, y: 0 } }), 45);
+  const g = V.grouped([{ club: "Driver", created: 1 }, { club: "7-iron", created: 3 }, { club: "Driver", created: 2 }]);
+  assert.deepEqual(Object.keys(g).sort(), ["7-iron", "Driver"]);
+  assert.equal(g.Driver[0].created, 2);
+  assert.equal(V.label({ club: "Driver", angle: "dtl" }), "Driver, Down the line");
+});

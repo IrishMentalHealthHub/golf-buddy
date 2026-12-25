@@ -37,6 +37,7 @@
 
   function show(v) {
     if (v !== "play" && typeof stopBreath === "function") stopBreath();
+    if (v !== "play") $$("video").forEach(x => x.pause());
     view = v;
     $$(".view").forEach(x => x.hidden = x.id !== "view-" + v);
     $$("#tabbar button").forEach(b => b.toggleAttribute("aria-current", b.dataset.view === v));
@@ -327,8 +328,10 @@
       ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(", ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
       ${hist.length ? `<div class="drill-sec"><h4>Your scores</h4><div class="hist">${hist.slice(-12).map(h => `<span>${esc(fmt(h.date, { day: "numeric", month: "short" }))}: ${esc(h.score)}</span>`).join("")}</div></div>` : ""}
       <div class="drill-sec"><h4>Source</h4><p><a href="${esc(d.src.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src.label)}</a></p></div>
+      <div class="drill-sec"><button type="button" class="ghost wide" id="drillVid" data-drill="${esc(id)}">Film this drill</button></div>
       ${d.video ? `<div class="drill-sec"><h4>Video</h4><p><a href="${esc(d.video)}" target="_blank" rel="noopener noreferrer">Watch on Kiran Mistry's YouTube</a></p></div>` : ""}`;
     openSheet("drillScrim");
+    $("#drillVid").onclick = () => { closeSheet("drillScrim"); playTab = "videos"; vid = { mode: "new", drill: id }; show("play"); };
   }
 
   // ======================= Day type sheet =======================
@@ -472,11 +475,13 @@
         <button type="button" role="tab" data-pt="rounds" aria-pressed="${playTab === "rounds"}">Rounds</button>
         <button type="button" role="tab" data-pt="events" aria-pressed="${playTab === "events"}">Events</button>
         <button type="button" role="tab" data-pt="mental" aria-pressed="${playTab === "mental"}">Mental</button>
+        <button type="button" role="tab" data-pt="videos" aria-pressed="${playTab === "videos"}">Videos</button>
       </div>
-      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : playTab === "events" ? (editing ? eventFormHTML() : eventsHTML()) : mentalHTML()}`;
-    $$("[data-pt]").forEach(b => b.onclick = () => { playTab = b.dataset.pt; editing = null; renderPlay(); });
+      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : playTab === "events" ? (editing ? eventFormHTML() : eventsHTML()) : playTab === "videos" ? `<div id="vidRoot"><p class="muted">Loading your clips…</p></div>` : mentalHTML()}`;
+    $$("[data-pt]").forEach(b => b.onclick = () => { playTab = b.dataset.pt; editing = null; vid = { mode: "list" }; renderPlay(); });
     if (playTab === "rounds") editing ? bindRoundForm() : bindRounds();
     else if (playTab === "events") editing ? bindEventForm() : bindEvents();
+    else if (playTab === "videos") renderVideos();
     else bindMental();
   }
 
@@ -648,6 +653,193 @@
       const T = G.TAPER[S.events[id].priority];
       toast(wasNew ? (T.days ? `Saved. Your taper starts ${fmt(P.addDays(d.date, -T.days), { weekday: "short", day: "numeric", month: "short" })}.` : "Saved. Prep day is the day before.") : "Tournament updated");
     };
+  }
+
+
+  // ---------- swing videos (stay on this phone) ----------
+  let vid = { mode: "list" };          // list | new | play | compare
+  let vidUrls = [];
+  const freeUrls = () => { vidUrls.forEach(u => URL.revokeObjectURL(u)); vidUrls = []; };
+  const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB";
+  async function renderVideos() {
+    const root = $("#vidRoot"); if (!root) return;
+    freeUrls();
+    let clips = [];
+    try { clips = await GBVideos.list(); }
+    catch (e) { root.innerHTML = `<div class="card"><p>This browser can't store videos here (private browsing blocks it). Open Golf Buddy normally to use swing videos.</p></div>`; return; }
+    if (vid.mode === "new") return videoNew(root);
+    if (vid.mode === "play") return videoPlayer(root, clips);
+    if (vid.mode === "compare") return videoCompare(root, clips);
+    const use = await GBVideos.usage();
+    const g = GBVideos.grouped(clips);
+    root.innerHTML = `<div class="vid-add">
+        <label class="primary vid-btn">Record a swing<input type="file" accept="video/*" capture="environment" id="vidRec" hidden></label>
+        <label class="ghost vid-btn">From gallery<input type="file" accept="video/*" id="vidPick" hidden></label>
+      </div>
+      <p class="small muted">Clips stay on this phone: never uploaded, never synced, no server space used. Save the ones you want to keep to your gallery too.${use && use.used ? ` Using ${mb(use.used)} of storage.` : ""}</p>
+      ${clips.length ? Object.entries(g).map(([club, list]) => `<h3 class="sec-title">${esc(club)}</h3><div class="vid-grid">${list.map(c => `
+        <button type="button" class="vid-card" data-vid="${esc(c.id)}">${c.thumb ? `<img src="${c.thumb}" alt="">` : `<span class="vid-ph"></span>`}
+          <b>${esc(GBVideos.ANGLES[c.angle] || "Swing")}</b><span>${esc(shortDate(c.date))}${c.drill && P.byId[c.drill] ? `, ${esc(P.byId[c.drill].name)}` : ""}</span></button>`).join("")}</div>`).join("")
+        : `<div class="card"><h3>No clips yet</h3><p>Film face-on (camera at chest height, opposite your hands) or down the line (camera behind your hands, pointing at the target). Same spot each time makes clips easy to compare.</p></div>`}`;
+    const got = file => { if (file) { vid = { mode: "new", file, drill: vid.drill }; renderVideos(); } };
+    $("#vidRec").onchange = e => got(e.target.files[0]);
+    $("#vidPick").onchange = e => got(e.target.files[0]);
+    $$("[data-vid]").forEach(b => b.onclick = () => { vid = { mode: "play", id: b.dataset.vid }; renderVideos(); });
+  }
+
+  function videoNew(root) {
+    const drill = vid.drill && P.byId[vid.drill];
+    if (!vid.file) {
+      root.innerHTML = `<div class="card"><h3>Film${drill ? `: ${esc(drill.name)}` : " a swing"}</h3>
+        <div class="vid-add"><label class="primary vid-btn">Record<input type="file" accept="video/*" capture="environment" id="vidRec" hidden></label>
+        <label class="ghost vid-btn">From gallery<input type="file" accept="video/*" id="vidPick" hidden></label></div>
+        <button type="button" class="link-btn" id="vidBack">Back</button></div>`;
+      const got = file => { if (file) { vid = { ...vid, file }; renderVideos(); } };
+      $("#vidRec").onchange = e => got(e.target.files[0]);
+      $("#vidPick").onchange = e => got(e.target.files[0]);
+      $("#vidBack").onclick = () => { vid = { mode: "list" }; renderVideos(); };
+      return;
+    }
+    const url = URL.createObjectURL(vid.file); vidUrls.push(url);
+    root.innerHTML = `<form class="card round-form" id="vidForm">
+      <h3>Save this clip</h3>
+      <video class="vid" src="${url}" playsinline muted controls preload="metadata"></video>
+      <div class="grid2">
+        <div class="field"><label for="vf-club">Club</label><select id="vf-club" name="club">${[...G.CLUBS, "Putter", "Other"].map(c => `<option ${c === "7-iron" ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+        <div class="field"><label for="vf-angle">Camera</label><select id="vf-angle" name="angle">${Object.entries(GBVideos.ANGLES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
+      </div>
+      ${drill ? `<p class="small">Linked to <b>${esc(drill.name)}</b>.</p>` : ""}
+      <div class="field"><label for="vf-note">Note</label><input id="vf-note" name="note" type="text" maxlength="120" autocomplete="off" placeholder="What you were working on"></div>
+      <p class="form-err" id="vfErr" role="alert" hidden></p>
+      <div class="sheet-acts"><button type="button" class="ghost" id="vfCancel">Cancel</button><button type="submit" class="primary" id="vfSave">Save clip</button></div>
+    </form>`;
+    $("#vfCancel").onclick = () => { vid = { mode: "list" }; renderVideos(); };
+    $("#vidForm").onsubmit = async e => {
+      e.preventDefault();
+      const btn = $("#vfSave"); btn.disabled = true; btn.textContent = "Saving…";
+      const d = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        const { thumb, duration } = await GBVideos.thumbnail(vid.file);
+        const meta = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), created: Date.now(), date: todayISO(),
+          club: d.club, angle: d.angle, note: d.note.trim(), drill: vid.drill || null, thumb, duration, impact: null, lines: [] };
+        await GBVideos.put(meta, vid.file);
+        GBVideos.keep();
+        vid = { mode: "play", id: meta.id };
+        toast("Clip saved on this phone");
+        renderVideos();
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Save clip";
+        const m = $("#vfErr"); m.hidden = false;
+        m.textContent = err && err.name === "QuotaExceededError" ? "Your phone is out of space for videos. Delete some clips and try again." : "Couldn't save the clip. Try again.";
+      }
+    };
+  }
+
+  // One player: video + drawing layer + golf controls.
+  function playerHTML(k, c, url) {
+    return `<div class="vid-stage" id="stage-${k}"><video class="vid" id="v-${k}" src="${url}" playsinline muted preload="auto"></video><canvas class="vid-draw" id="cv-${k}"></canvas></div>
+      <input type="range" class="vid-scrub" id="sc-${k}" min="0" max="1000" value="0" aria-label="Scrub ${esc(GBVideos.label(c))}">
+      <p class="small muted vid-time" id="tm-${k}">0.00 s${c.impact != null ? `. Impact at ${c.impact.toFixed(2)} s` : ""}</p>`;
+  }
+  async function loadClip(id) { const c = await GBVideos.get(id), b = await GBVideos.blob(id); if (!c || !b) return null; const url = URL.createObjectURL(b); vidUrls.push(url); return { c, url, b }; }
+  function wirePlayer(k, c) {
+    const v = $(`#v-${k}`), sc = $(`#sc-${k}`), tm = $(`#tm-${k}`), cv = $(`#cv-${k}`);
+    const draw = () => {
+      const r = v.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio;
+      cv.style.width = r.width + "px"; cv.style.height = r.height + "px";
+      const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+      g.lineWidth = 3 * devicePixelRatio; g.strokeStyle = "#f2c230"; g.lineCap = "round";
+      for (const l of c.lines || []) { const a = GBVideos.fromFrac(l.a, cv.width, cv.height), b = GBVideos.fromFrac(l.b, cv.width, cv.height); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+    };
+    const upd = () => { if (v.duration) sc.value = Math.round(v.currentTime / v.duration * 1000);
+      tm.textContent = `${v.currentTime.toFixed(2)} s${c.impact != null ? `. Impact at ${c.impact.toFixed(2)} s` : ""}`; };
+    v.addEventListener("timeupdate", upd); v.addEventListener("seeked", upd); v.addEventListener("loadedmetadata", () => { draw(); upd(); });
+    window.addEventListener("resize", draw);
+    sc.oninput = () => { v.pause(); if (v.duration) v.currentTime = sc.value / 1000 * v.duration; };
+    let start = null;
+    cv.onpointerdown = e => { if (!cv.dataset.on) return; const r = cv.getBoundingClientRect(); start = GBVideos.toFrac(e.clientX - r.left, e.clientY - r.top, r.width, r.height); cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = async e => {
+      if (!start) return; const r = cv.getBoundingClientRect(); const end = GBVideos.toFrac(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      if (Math.hypot(end.x - start.x, end.y - start.y) > 0.03) { c.lines = [...(c.lines || []), { a: start, b: end }]; await GBVideos.update(c.id, { lines: c.lines }); draw();
+        const ang = $(`#ang-${k}`); if (ang) ang.textContent = `Last line: ${Math.abs(GBVideos.angleDeg({ a: start, b: end }))}° from flat`; }
+      start = null;
+    };
+    return { v, draw };
+  }
+  const speedBtns = cur => [0.25, 0.5, 1].map(r => `<button type="button" class="chip" data-rate="${r}" aria-pressed="${cur === r}">${r === 1 ? "1x" : r === 0.5 ? "½x" : "¼x"}</button>`).join("");
+
+  async function videoPlayer(root, clips) {
+    const x = await loadClip(vid.id);
+    if (!x) { vid = { mode: "list" }; return renderVideos(); }
+    const { c, url, b } = x;
+    root.innerHTML = `<div class="card vid-card-play">
+      <button type="button" class="link-btn" id="vBack">All clips</button>
+      <h3>${esc(GBVideos.label(c))}</h3><p class="small muted">${esc(fmt(c.date))}${c.note ? `. ${esc(c.note)}` : ""}${c.drill && P.byId[c.drill] ? `. ${esc(P.byId[c.drill].name)}` : ""}</p>
+      ${playerHTML("a", c, url)}
+      <div class="vid-ctrl">
+        <button type="button" class="ghost" id="vStepB" aria-label="Back one frame">◀ 1</button>
+        <button type="button" class="primary" id="vPlay">Play</button>
+        <button type="button" class="ghost" id="vStepF" aria-label="Forward one frame">1 ▶</button>
+      </div>
+      <div class="chips">${speedBtns(0.5)}</div>
+      <div class="vid-tools">
+        <button type="button" class="ghost" id="vImpact">Mark impact here</button>
+        <button type="button" class="ghost" id="vDraw" aria-pressed="false">Draw lines</button>
+        <button type="button" class="ghost" id="vClear">Clear lines</button>
+      </div>
+      <p class="small muted" id="ang-a">Pause, tap Draw lines, then drag along the shaft or your spine to mark a line.</p>
+      <div class="vid-tools">
+        <button type="button" class="ghost" id="vCompare" ${clips.length < 2 ? "disabled" : ""}>Compare with another clip</button>
+        <a class="ghost" id="vSave" href="${url}" download="golf-${esc((c.club || "swing").replace(/[^A-Za-z0-9-]/g, ""))}-${c.date}.${(b.type.split("/")[1] || "mp4").replace("quicktime", "mov")}">Save to gallery</a>
+        <button type="button" class="link-btn danger" id="vDel">Delete clip</button>
+      </div>
+      ${vid.pick ? `<div class="opt-list">${clips.filter(o => o.id !== c.id).map(o => `<button type="button" class="opt" data-cmp="${esc(o.id)}"><b>${esc(GBVideos.label(o))}</b><span>${esc(shortDate(o.date))}${o.note ? `, ${esc(o.note)}` : ""}</span></button>`).join("")}</div>` : ""}
+    </div>`;
+    const { v, draw } = wirePlayer("a", c);
+    v.playbackRate = 0.5; v.addEventListener("loadedmetadata", () => { v.playbackRate = 0.5; });
+    $("#vBack").onclick = () => { vid = { mode: "list" }; renderVideos(); };
+    $("#vPlay").onclick = () => { if (v.paused) { v.play(); $("#vPlay").textContent = "Pause"; } else { v.pause(); $("#vPlay").textContent = "Play"; } };
+    v.onended = v.onpause = () => { $("#vPlay").textContent = "Play"; };
+    $("#vStepB").onclick = () => { v.pause(); v.currentTime = GBVideos.stepTime(v.currentTime, -1, v.duration); };
+    $("#vStepF").onclick = () => { v.pause(); v.currentTime = GBVideos.stepTime(v.currentTime, 1, v.duration); };
+    $$("[data-rate]").forEach(btn => btn.onclick = () => { v.playbackRate = Number(btn.dataset.rate); $$("[data-rate]").forEach(o => o.setAttribute("aria-pressed", o === btn)); });
+    $("#vImpact").onclick = async () => { c.impact = Math.round(v.currentTime * 1000) / 1000; await GBVideos.update(c.id, { impact: c.impact }); toast(`Impact marked at ${c.impact.toFixed(2)} s`); v.dispatchEvent(new Event("seeked")); };
+    $("#vDraw").onclick = e => { v.pause(); const cv = $("#cv-a"), on = !cv.dataset.on; if (on) cv.dataset.on = "1"; else delete cv.dataset.on; e.target.setAttribute("aria-pressed", on); cv.classList.toggle("on", on); };
+    $("#vClear").onclick = async () => { c.lines = []; await GBVideos.update(c.id, { lines: [] }); draw(); };
+    $("#vCompare").onclick = () => { vid = { ...vid, pick: !vid.pick }; renderVideos(); };
+    $$("[data-cmp]").forEach(o => o.onclick = () => { vid = { mode: "compare", a: c.id, b: o.dataset.cmp }; renderVideos(); });
+    $("#vDel").onclick = async () => { if (!confirm("Delete this clip from your phone? Save it to your gallery first if you want to keep it.")) return; await GBVideos.remove(c.id); vid = { mode: "list" }; toast("Clip deleted"); renderVideos(); };
+  }
+
+  async function videoCompare(root) {
+    const A = await loadClip(vid.a), Bc = await loadClip(vid.b);
+    if (!A || !Bc) { vid = { mode: "list" }; return renderVideos(); }
+    const sync = GBVideos.syncStarts(A.c, Bc.c);
+    root.innerHTML = `<div class="card vid-card-play">
+      <button type="button" class="link-btn" id="vBack">Back to clip</button>
+      <h3>Side by side</h3>
+      <div class="vid-pair">
+        <div><p class="small"><b>${esc(GBVideos.label(A.c))}</b>, ${esc(shortDate(A.c.date))}</p>${playerHTML("a", A.c, A.url)}</div>
+        <div><p class="small"><b>${esc(GBVideos.label(Bc.c))}</b>, ${esc(shortDate(Bc.c.date))}</p>${playerHTML("b", Bc.c, Bc.url)}</div>
+      </div>
+      <div class="vid-ctrl">
+        <button type="button" class="ghost" id="cStepB" aria-label="Both back one frame">◀ 1</button>
+        <button type="button" class="primary" id="cPlay">Play both</button>
+        <button type="button" class="ghost" id="cStepF" aria-label="Both forward one frame">1 ▶</button>
+      </div>
+      <div class="chips">${speedBtns(0.5)}</div>
+      <button type="button" class="ghost wide" id="cSync" ${sync ? "" : "disabled"}>Line up at impact</button>
+      <p class="small muted">${sync ? "Both clips start just before impact, so the moments match." : "Mark impact on both clips (open each one, pause at impact, tap Mark impact) to line them up."}</p>
+    </div>`;
+    const pa = wirePlayer("a", A.c), pb = wirePlayer("b", Bc.c);
+    const both = f => [pa.v, pb.v].forEach(f);
+    both(v => { v.playbackRate = 0.5; v.addEventListener("loadedmetadata", () => { v.playbackRate = Number(($("[data-rate][aria-pressed=true]") || {}).dataset?.rate || 0.5); }); });
+    $("#vBack").onclick = () => { vid = { mode: "play", id: vid.a }; renderVideos(); };
+    $("#cPlay").onclick = () => { if (pa.v.paused) { both(v => v.play()); $("#cPlay").textContent = "Pause both"; } else { both(v => v.pause()); $("#cPlay").textContent = "Play both"; } };
+    $("#cStepB").onclick = () => both(v => { v.pause(); v.currentTime = GBVideos.stepTime(v.currentTime, -1, v.duration); });
+    $("#cStepF").onclick = () => both(v => { v.pause(); v.currentTime = GBVideos.stepTime(v.currentTime, 1, v.duration); });
+    $$("[data-rate]").forEach(btn => btn.onclick = () => { both(v => { v.playbackRate = Number(btn.dataset.rate); }); $$("[data-rate]").forEach(o => o.setAttribute("aria-pressed", o === btn)); });
+    if (sync) $("#cSync").onclick = () => { both(v => v.pause()); pa.v.currentTime = sync.a; pb.v.currentTime = sync.b; $("#cPlay").textContent = "Play both"; };
   }
 
   // ---------- mental ----------
@@ -982,7 +1174,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.7, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.8, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

@@ -346,3 +346,27 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .wx-card ul { margin: 4px 0 12px; padding-left: 18px; color: var(--ink2); }
 .pair2 { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .pair2 input { width: 100%; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 11px 12px; }
+
+/* ---------- swing videos (v0.8) ---------- */
+.seg button { padding: 8px 4px; font-size: 14px; }
+.vid-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.vid-btn { display: grid; place-items: center; text-align: center; cursor: pointer; }
+.vid-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.vid-card { display: flex; flex-direction: column; text-align: left; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 0 0 8px; overflow: hidden; }
+.vid-card img, .vid-ph { width: 100%; aspect-ratio: 9 / 12; object-fit: cover; background: var(--ink); display: block; margin-bottom: 6px; }
+.vid-card b { padding: 0 10px; font-weight: 700; font-size: 15px; }
+.vid-card span { padding: 0 10px; font-size: 13px; color: var(--ink2); }
+.vid { width: 100%; max-height: 62vh; background: #000; border-radius: 8px; display: block; }
+.vid-stage { position: relative; }
+.vid-draw { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 8px; }
+.vid-draw.on { pointer-events: auto; cursor: crosshair; outline: 2px solid var(--flag); touch-action: none; }
+.vid-scrub { width: 100%; margin: 8px 0 0; accent-color: var(--green); height: 30px; }
+.vid-time { margin: 0 0 8px; }
+.vid-ctrl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; margin: 4px 0 10px; }
+.vid-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; align-items: center; }
+.vid-tools .ghost { text-decoration: none; color: var(--ink); font-size: 14.5px; }
+.vid-tools .ghost[aria-pressed="true"] { background: var(--flag); border-color: #d9a91c; }
+.vid-card-play h3 { margin-top: 4px; }
+.vid-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vid-pair .vid { max-height: 46vh; }
+.vid-pair p { margin: 0 0 4px; font-size: 13px; }
