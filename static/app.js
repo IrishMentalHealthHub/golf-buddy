@@ -37,7 +37,7 @@
 
   function show(v) {
     if (v !== "play" && typeof stopBreath === "function") stopBreath();
-    if (v !== "play") $$("video").forEach(x => x.pause());
+    if (v !== "play") { $$("video").forEach(x => x.pause()); editing = null; if (typeof vid !== "undefined" && vid.mode !== "list") vid = { mode: "list", drill: vid.drill }; }
     view = v;
     $$(".view").forEach(x => x.hidden = x.id !== "view-" + v);
     $$("#tabbar button").forEach(b => b.toggleAttribute("aria-current", b.dataset.view === v));
@@ -453,6 +453,10 @@
       <p class="small">${esc(place)}: ${esc(line)}.</p><ul class="small">${j.why.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       <button type="button" class="primary wide" data-act="swap">Swap outdoor blocks for indoor work</button>
       <p class="small muted">Gym, speed and home work stay as planned. You can undo it.</p></div>`;
+    const outTests = sess.blocks.some(b => b.area === "test" && b.drills.some(id => ["range", "green", "course"].includes((P.byId[id] || {}).where)));
+    if (j.level === "swap" && !outdoor && outTests) return `<div class="card wx-card" data-k="swap"><h3>Poor weather for outdoor tests</h3>
+      <p class="small">${esc(place)}: ${esc(line)}.</p><ul class="small">${j.why.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small">Wind and rain skew test scores. Do the indoor and gym tests today, and move the range, green and course tests to a calmer day this week (tap Didn't finish, then pick Weather, and they carry over).</p></div>`;
     if (j.level === "wind" && outdoor) return `<div class="card wx-card" data-k="wind"><p><b>Windy but playable.</b> ${esc(line)}. Hit some knock-down shots and play for the wind: it's practice for real rounds.</p></div>`;
     return `<p class="wx-line small">${esc(place)}: ${esc(line)}.</p>`;
   }
@@ -1069,7 +1073,7 @@
       + roundCard("Rushed shots", "Shots hit without your full routine, per 18", ptsOf("rushed"), null, true);
     return `${rounds ? `<h3 class="sec-title">Rounds</h3>${rounds}` : ""}
       ${cards ? `<h3 class="sec-title">Tests</h3>${cards}` : ""}
-      ${todo.length ? `<div class="card"><h3>Not tested yet</h3><p class="small">${nextTest ? `Next testing week starts ${esc(fmt(nextTest))}. ` : ""}Results show up here as charts, with scratch and tour lines where there's a published number.</p>
+      ${todo.length ? `<div class="card"><h3>Not tested yet</h3><p class="small">${nextTest ? (nextTest <= todayISO() ? (curW === 0 ? "Your baseline tests are this week. " : "This is a testing week. ") : `Next testing week starts ${esc(fmt(nextTest))}. `) : ""}Results show up here as charts, with scratch and tour lines where there's a published number.</p>
         <p class="small muted">${todo.map(x => esc(x.d.name)).join(", ")}.</p></div>` : ""}`;
   }
 
@@ -1183,14 +1187,14 @@
   function renderProfile() {
     const el = $("#view-profile"), p = S.profile, eq = p.equipment;
     el.innerHTML = `<h2 class="view-title">Profile</h2>
-      ${kiranCardHTML()}
-      ${rosterCardHTML()}
-      ${weatherSettingsHTML()}
       <div class="card"><h3>Programme</h3>
         <div class="field"><label for="pfStart">Start date (baseline week begins here)</label><input type="date" id="pfStart" value="${esc(p.start || "")}"></div>
         <p class="small">${S.roster && S.roster.id ? "Usual week (used for days your roster doesn't cover yet):" : "Usual week (your roster replaces this once Roster Buddy is linked):"}</p>
         ${patternHTML("pf")}
       </div>
+      ${rosterCardHTML()}
+      ${weatherSettingsHTML()}
+      ${kiranCardHTML()}
       ${yearHTML()}
       <div class="card"><h3>Starting profile</h3><p>What's going wrong now and the first focus for each area.</p>
         ${p.goals.map(g => `<div class="goal"><b>${esc(g.area)}</b><span>${esc(g.issue)}</span><em>→ ${esc(g.focus)}</em></div>`).join("")}
@@ -1210,7 +1214,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.9, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.10, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

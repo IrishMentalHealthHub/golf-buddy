@@ -622,7 +622,7 @@
       for (const b of sess.blocks) {
         const rec = s.blocks[blockKey(d, b.id)];
         if (rec && (rec.status === "missed" || rec.status === "partial") && CARRY.has(rec.reason) && !rec.madeUp
-          && !["mobility", "mental", "test"].includes(b.area)) out.push({ date: d, block: b, reason: rec.reason });
+          && (!["mobility", "mental", "test"].includes(b.area) || (b.area === "test" && rec.reason === "weather"))) out.push({ date: d, block: b, reason: rec.reason });
       }
     }
     return out;
@@ -739,7 +739,7 @@
     // D1 rule: strike, putting, short game and gym at least 3 times a week.
     r.lowAreas = D1_AREAS.filter(a => r.areas[a] && r.areas[a].done < 3 && r.upcoming === 0);
     const lv = levels(s);
-    r.weakest = weakestArea(lv);
+    r.weakest = Object.values(lv).some(x => x.level != null) ? weakestArea(lv) : null;   // only once something is tested
     const nextDate = addDays(to, 1);
     r.next = { date: nextDate, session: session(s, nextDate), tests: isTestWeek(weekIndex(s, nextDate)) ? weekTests(weekIndex(s, nextDate)) : [] };
     return r;

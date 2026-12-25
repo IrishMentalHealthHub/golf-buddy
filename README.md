@@ -2,6 +2,15 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.10.0: polish pass
+
+- Walked every screen as a new user at 360px wide: nothing spills off the screen.
+- Tested sign-up, a second device logging in, and changes syncing both ways; tested reloading offline.
+- Fixed: coming back to Play reopened a half-done form instead of your list (forms now close when you leave Play).
+- Fixed: "weakest area" showed before anything was tested; the baseline week was called "next testing week".
+- Bad weather on a test day now says to move outdoor tests; tests missed for weather carry over.
+- Profile reordered: Programme first, then Roster Buddy, Weather, Kiran speed block.
+
 ## v0.9.0: Kiran speed block on demand
 
 - Profile, Kiran speed block: start his 6-week block this week or next, any time of year (block 3 already uses it).
