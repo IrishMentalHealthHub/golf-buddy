@@ -22,7 +22,7 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 
 # Where Roster Buddy may live: any Render app by default, plus ROSTER_ORIGIN if you host it elsewhere.
 # Golf Buddy only reads Roster Buddy's encrypted shift feed from here; nothing is sent to it.
@@ -460,6 +460,12 @@ def manifest():
             {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
             {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+        ],
+        shortcuts=[
+            {"name": "Log a round", "short_name": "Log round", "url": "/?go=round", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
+            {"name": "Record a swing", "short_name": "Record", "url": "/?go=video", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
+            {"name": "Breathing", "url": "/?go=breathe", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
+            {"name": "Club picker", "url": "/?go=yards", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
         ],
     )
 

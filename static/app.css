@@ -410,3 +410,27 @@ body.coach { padding-bottom: 24px; }
 .fuel ul { margin: 6px 0 6px; padding-left: 18px; color: var(--ink2); font-size: 15px; }
 .fuel li { margin: 6px 0; }
 #libFuel .fuel-card { margin-top: 16px; }
+
+/* ---------- streaks and bests (v0.15) ---------- */
+.streak-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.streak-row b { display: block; font: 800 44px/1 var(--cond); font-variation-settings: "wdth" 72; color: var(--green); }
+.streak-row span { font-size: 14px; color: var(--ink2); }
+.streaks h4 { margin: 14px 0 4px; font-size: 15px; color: var(--green); }
+
+/* ---------- printable week (v0.15) ---------- */
+#printSheet { display: none; }
+@media print {
+  body { background: #fff; padding: 0; }
+  body > *:not(#printSheet) { display: none !important; }
+  #printSheet { display: block; color: #000; font: 11pt/1.35 var(--cond); }
+  #printSheet h1 { font-size: 18pt; margin: 0 0 2pt; font-variation-settings: "wdth" 80; }
+  .ps-sub { margin: 0 0 8pt; font-size: 11pt; }
+  .ps-day { break-inside: avoid; border-top: 1pt solid #999; padding: 4pt 0; }
+  .ps-day h2 { font-size: 12pt; margin: 0 0 2pt; }
+  .ps-day h2 span { font-weight: 400; }
+  .ps-day ul { margin: 0; padding-left: 0; list-style: none; }
+  .ps-day li { margin: 2pt 0; }
+  .ps-day li i { font-style: normal; color: #444; }
+  .ps-day li span { display: block; padding-left: 14pt; font-size: 10pt; color: #333; }
+  .ps-foot { margin-top: 8pt; font-size: 9.5pt; color: #444; }
+}

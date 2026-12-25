@@ -793,6 +793,49 @@
     };
   }
 
+
+  // ---------- personal bests and streaks ----------
+  function betterOf(drillId) {
+    const L = G.LEVELS.find(x => x.test === drillId), d = byId[drillId];
+    return (L && L.better) || (d && d.better) || "high";
+  }
+  // Best score before a date, and whether the score logged on that date beats it.
+  function personalBest(s, drillId, date) {
+    const h = history(s, drillId), low = betterOf(drillId) === "low";
+    if (!h.length) return null;
+    const pick = list => list.reduce((b, x) => (b == null || (low ? x.score < b.score : x.score > b.score)) ? x : b, null);
+    const best = pick(h);
+    if (!date) return { best };
+    const today = h.find(x => x.date === date), earlier = pick(h.filter(x => x.date < date));
+    const isNew = !!(today && earlier && (low ? today.score < earlier.score : today.score > earlier.score));
+    return { best, isNew, prev: earlier, score: today ? today.score : null };
+  }
+  function streaks(s, today) {
+    s = normState(s);
+    if (!s.profile.start) return { d1Weeks: 0, logDays: 0 };
+    // D1 weeks: finished programme weeks in a row (most recent first) where every core area planned got 3+ sessions.
+    let d1Weeks = 0;
+    for (let w = weekIndex(s, today) - 1; w >= 1; w--) {
+      const r = weekReview(s, addDays(s.profile.start, w * 7), today);
+      const core = ["strike", "putting", "short", "gym"].filter(a => r.areas[a] && r.areas[a].planned >= 3);
+      if (isTestWeek(w) || !core.length) continue;   // testing weeks and break weeks neither count nor break it
+      if (core.some(a => r.areas[a].done < 3)) break;
+      d1Weeks++;
+    }
+    // Days in a row with training logged (today counts once something is logged; rest days don't break it).
+    let logDays = 0;
+    const logged = d => Object.entries(s.logs).some(([k, v]) => k.startsWith(d + "|") && v && v.done)
+      || Object.entries(s.blocks).some(([k, v]) => k.startsWith(d + "|") && v && (v.status === "done" || v.status === "partial"));
+    let d = logged(today) ? today : addDays(today, -1);
+    for (let i = 0; i < 400; i++) {
+      if (progDay(s, d) < 0) break;
+      if (logged(d)) logDays++;
+      else if (dayType(s, d) !== "rest") break;
+      d = addDays(d, -1);
+    }
+    return { d1Weeks, logDays };
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -853,7 +896,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

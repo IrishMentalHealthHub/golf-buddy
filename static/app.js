@@ -214,6 +214,8 @@
     const v = e.target.value.trim();
     S.logs[k] = { ...prev, score: v, done: v !== "" ? true : !!prev.done, t: now(prev) };
     commit();
+    const pb = v !== "" ? P.personalBest(S, id, selDate) : null;
+    if (pb && pb.isNew) toast(`New best on ${P.byId[id].name}: ${pb.score} (was ${pb.prev.score})`);
   });
   function saveCheckin(quiet) {
     const prev = S.checkins[selDate];
@@ -295,7 +297,23 @@
       </div>
       ${grid}${rows}${cover}${restNote}
       ${pct != null ? `<div class="card"><h3>Last 4 weeks</h3><p>${pct}% of planned blocks done.</p></div>` : ""}
+      <button type="button" class="ghost wide" id="printWeek">Print this week</button>
       <p class="small muted">Tap a day to open it. Change a day's type there (e.g. a work day becomes a day off).</p>`;
+    $("#printWeek").onclick = () => printWeek(start);
+  }
+  // One-page plan for the range: every day's blocks and drills with tick boxes.
+  function printWeek(start) {
+    const w = P.weekIndex(S, start);
+    const days = [...Array(7)].map((_, i) => { const d = P.addDays(start, i); return { d, sess: P.session(S, d) }; });
+    let el = $("#printSheet");
+    if (!el) { el = document.createElement("div"); el.id = "printSheet"; document.body.appendChild(el); }
+    el.innerHTML = `<h1>Golf Buddy: week of ${esc(fmt(start, { day: "numeric", month: "long" }))}</h1>
+      <p class="ps-sub">${esc(w <= 0 ? P.blockName(w) : P.blockName(w).replace(/ · /g, ", "))}</p>
+      ${days.map(({ d, sess }) => { const rs = P.rosterShift(S, d), ev = P.eventContext(S, d);
+        return `<section class="ps-day"><h2>${esc(fmt(d, { weekday: "long", day: "numeric", month: "short" }))} <span>${esc(P.DAY_TYPES[sess.type].label)}${rs && rs.code ? `, ${esc(rs.label)}${rs.time ? " " + esc(rs.time) : ""}` : ""}${ev && ev.kind === "event" ? `, ${esc(ev.ev.name)}` : ""}${sess.mins ? `, ${sess.mins} min` : ""}</span></h2>
+        ${sess.blocks.length ? `<ul>${sess.blocks.map(b => `<li><b>☐ ${esc(b.title)}</b> <i>${b.mins} min</i>${b.drills.length ? `<span>${b.drills.map(id => P.byId[id] ? esc(P.byId[id].name) + (P.byId[id].score ? " ____" : "") : "").filter(Boolean).join(", ")}</span>` : ""}</li>`).join("")}</ul>` : `<p>Rest.</p>`}</section>`; }).join("")}
+      <p class="ps-foot">Blanks are for scores. Tick each block as you go, then log it in the app.</p>`;
+    window.print();
   }
   $("#view-week").addEventListener("click", e => {
     const wk = e.target.closest("[data-wk]");
@@ -345,6 +363,7 @@
       <div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>
       ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)}. ${d.better === "low" ? "Lower is better" : "Higher is better"}</p></div>` : ""}
       ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(", ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
+      ${hist.length ? `<div class="drill-sec"><h4>Your best</h4><p><b>${esc(P.personalBest(S, id).best.score)}</b> on ${esc(fmt(P.personalBest(S, id).best.date, { day: "numeric", month: "short" }))}</p></div>` : ""}
       ${hist.length ? `<div class="drill-sec"><h4>Your scores</h4><div class="hist">${hist.slice(-12).map(h => `<span>${esc(fmt(h.date, { day: "numeric", month: "short" }))}: ${esc(h.score)}</span>`).join("")}</div></div>` : ""}
       <div class="drill-sec"><h4>Source</h4><p><a href="${esc(d.src.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src.label)}</a></p></div>
       <div class="drill-sec"><button type="button" class="ghost wide" id="drillVid" data-drill="${esc(id)}">Film this drill</button></div>
@@ -1108,6 +1127,7 @@
     const r = P.weekReview(S, date, today);
     el.innerHTML = `<h2 class="view-title">Stats</h2>
       <p class="view-sub">Your week, your levels, and every test against scratch and tour numbers.</p>
+      ${streaksHTML(today)}
       ${reviewHTML(r, w, curW)}
       ${levelBarsHTML()}
       ${chartsHTML()}
@@ -1120,6 +1140,18 @@
     });
   }
 
+  function streaksHTML(today) {
+    const st = P.streaks(S, today);
+    const bests = [];
+    for (const d of G.DRILLS) if (d.score) { const h = P.history(S, d.id); if (h.length > 1) { const pb = P.personalBest(S, d.id); bests.push({ d, pb: pb.best }); } }
+    bests.sort((a, b) => b.pb.date.localeCompare(a.pb.date));
+    if (!st.logDays && !st.d1Weeks && !bests.length) return "";
+    return `<div class="card streaks"><div class="streak-row">
+        <div><b>${st.logDays}</b><span>day${st.logDays === 1 ? "" : "s"} in a row with training logged</span></div>
+        <div><b>${st.d1Weeks}</b><span>week${st.d1Weeks === 1 ? "" : "s"} in a row hitting the D1 minimum</span></div></div>
+      ${bests.length ? `<h4>Personal bests</h4><ul class="test-list">${bests.slice(0, 6).map(x => `<li><span>${esc(x.d.name)}</span><b>${esc(x.pb.score)}</b><em>${esc(shortDate(x.pb.date))}</em></li>`).join("")}</ul>` : ""}
+      <p class="small muted">Rest days don't break the logging streak; testing weeks don't count for or against the D1 streak.</p></div>`;
+  }
   function reviewHTML(r, w, curW) {
     const sess0 = P.session(S, r.from);
     const finished = r.upcoming === 0;
@@ -1365,7 +1397,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.14, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.15, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -1569,7 +1601,15 @@
   // ======================= start =======================
   let lastDay = todayISO();
   setInterval(() => { const t = todayISO(); if (t !== lastDay) { if (selDate === lastDay) selDate = t; lastDay = t; render(); } }, 60000);
-  show("today");
+  const go = new URLSearchParams(location.search).get("go");
+  if (go) {
+    history.replaceState(null, "", "/");
+    if (go === "round") { playTab = "rounds"; editing = "new"; }
+    else if (go === "video") { playTab = "videos"; vid = { mode: "new" }; }
+    else if (go === "breathe") playTab = "mental";
+    else if (go === "yards") playTab = "yards";
+  }
+  show(go && S.profile.start ? "play" : "today");
   startSync();
   rosterAuto();
   loadWeather(false);

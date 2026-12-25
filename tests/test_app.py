@@ -54,3 +54,8 @@ def test_csp_allows_reading_roster_buddy_only(client):
     assert "connect-src 'self' https://*.onrender.com https://api.open-meteo.com https://geocoding-api.open-meteo.com;" in csp
     assert "script-src 'self';" in csp
     assert "media-src 'self' blob:;" in csp
+
+
+def test_manifest_shortcuts(client):
+    m = client.get("/manifest.webmanifest").json
+    assert [s["url"] for s in m["shortcuts"]] == ["/?go=round", "/?go=video", "/?go=breathe", "/?go=yards"]

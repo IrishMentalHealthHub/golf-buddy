@@ -2,6 +2,16 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.15.0: printable week, shortcuts, personal bests and streaks
+
+- Week, "Print this week": a one-page plan with every day's type, shift, blocks and drills, tick boxes and blanks for scores.
+- Home screen shortcuts (long-press the app icon, where the phone supports it): Log a round, Record a swing, Breathing,
+  Club picker.
+- Personal bests: a "New best" message when a score beats every earlier one (lower-is-better tests handled), your best in
+  each drill's details, and recent bests on Stats.
+- Streaks on Stats: days in a row with training logged (rest days don't break it) and weeks in a row hitting the D1
+  minimum of strike, putting, short game and gym three times each (testing weeks are skipped).
+
 ## v0.14.0: food and hydration
 
 - Today shows "Food and drink today" for golf days (before and during a round), long day shifts and night shifts

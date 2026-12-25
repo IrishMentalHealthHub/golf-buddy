@@ -671,3 +671,27 @@ test("food and hydration guide: every section has points and real sources, no ca
     assert.ok(!/kcal|calorie target|grams? of/i.test(F.points.join(" ")), k);
   }
 });
+
+// ---------------------------------------------------------------- Bests and streaks (v0.15)
+test("personal bests respect lower-is-better and only count against earlier scores", () => {
+  const s = P.blankState(); s.profile.start = "2026-11-02";
+  s.logs[P.logKey("2026-11-05", "t-putt")] = { done: true, score: 6, t: 1 };
+  s.logs[P.logKey("2026-12-10", "t-putt")] = { done: true, score: 8, t: 1 };
+  assert.equal(P.personalBest(s, "t-putt", "2026-12-10").isNew, true);
+  assert.equal(P.personalBest(s, "t-putt", "2026-11-05").isNew, false);       // first ever result isn't a "new best"
+  s.logs[P.logKey("2026-11-06", "t-combine")] = { done: true, score: 30, t: 1 };
+  s.logs[P.logKey("2026-12-11", "t-combine")] = { done: true, score: 26, t: 1 };
+  assert.equal(P.personalBest(s, "t-combine", "2026-12-11").isNew, true);     // feet from target: lower is better
+  assert.equal(P.personalBest(s, "t-combine").best.score, 26);
+});
+test("streaks: logged days skip rest days; D1 weeks need 3+ sessions of each core area", () => {
+  const s = P.blankState(); s.profile.start = "2026-11-02";
+  s.profile.week = ["off", "off", "off", "off", "off", "off", "rest"];
+  for (const d of ["2026-12-21", "2026-12-22", "2026-12-23"]) s.logs[P.logKey(d, "k-mob10")] = { done: true, t: 1 };
+  assert.equal(P.streaks(s, "2026-12-23").logDays, 3);
+  assert.equal(P.streaks(s, "2026-12-24").logDays, 3);                         // nothing yet today: still 3
+  assert.equal(P.streaks(s, "2026-12-23").d1Weeks, 0);
+  const wk = "2026-12-07";                                                     // week 5 (week 6 is testing: skipped)
+  for (let i = 0; i < 7; i++) { const d = P.addDays(wk, i); for (const b of P.session(s, d).blocks) s.blocks[P.blockKey(d, b.id)] = { status: "done", t: 1 }; }
+  assert.equal(P.streaks(s, "2026-12-23").d1Weeks, 1);
+});
