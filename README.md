@@ -2,6 +2,14 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.11.0: yardage card and club picker
+
+- Play, Yards: your carry for every club (same numbers as Profile, Equipment), with each gap checked: under 6 yards or over
+  18 (22 for wedges and woods) is flagged. Scratch players usually have about 9–14 yards between irons (MyGolfSpy / Shot Scope).
+- Club picker: distance to target, temperature and wind (pre-filled from the forecast for this hour), wind into, helping or
+  across. Shows what the shot plays like and the club, with one less and one more. Headwind about 1% per mph, tailwind about
+  0.5%, about 2 yards per club per 10°F away from 75°F (Andrew Rice / Trackman).
+
 ## v0.10.0: polish pass
 
 - Walked every screen as a new user at 360px wide: nothing spills off the screen.

@@ -515,12 +515,14 @@
         <button type="button" role="tab" data-pt="events" aria-pressed="${playTab === "events"}">Events</button>
         <button type="button" role="tab" data-pt="mental" aria-pressed="${playTab === "mental"}">Mental</button>
         <button type="button" role="tab" data-pt="videos" aria-pressed="${playTab === "videos"}">Videos</button>
+        <button type="button" role="tab" data-pt="yards" aria-pressed="${playTab === "yards"}">Yards</button>
       </div>
-      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : playTab === "events" ? (editing ? eventFormHTML() : eventsHTML()) : playTab === "videos" ? `<div id="vidRoot"><p class="muted">Loading your clips…</p></div>` : mentalHTML()}`;
+      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : playTab === "events" ? (editing ? eventFormHTML() : eventsHTML()) : playTab === "videos" ? `<div id="vidRoot"><p class="muted">Loading your clips…</p></div>` : playTab === "yards" ? yardsHTML() : mentalHTML()}`;
     $$("[data-pt]").forEach(b => b.onclick = () => { playTab = b.dataset.pt; editing = null; vid = { mode: "list" }; renderPlay(); });
     if (playTab === "rounds") editing ? bindRoundForm() : bindRounds();
     else if (playTab === "events") editing ? bindEventForm() : bindEvents();
     else if (playTab === "videos") renderVideos();
+    else if (playTab === "yards") bindYards();
     else bindMental();
   }
 
@@ -881,6 +883,64 @@
     if (sync) $("#cSync").onclick = () => { both(v => v.pause()); pa.v.currentTime = sync.a; pb.v.currentTime = sync.b; $("#cPlay").textContent = "Play both"; };
   }
 
+
+  // ---------- yardage card + club picker ----------
+  let pick = { dist: "", dir: "none", wind: null, temp: null };
+  function yardsHTML() {
+    const list = P.carries(S), gp = P.gaps(list);
+    const today = wxDays && wxDays[todayISO()], hr = new Date().getHours();
+    const nowWx = today && today.hours ? (today.hours[hr] || today.hours[Math.min(19, Math.max(8, hr))]) : null;
+    if (pick.wind == null && nowWx) pick.wind = nowWx.wind;
+    if (pick.temp == null && nowWx && nowWx.temp != null) pick.temp = Math.round(nowWx.temp);
+    const flagTxt = { overlap: "same distance or less: one of these isn't earning its place", tight: "very close together", wide: "big gap: you'll be between clubs here" };
+    const gapFor = c => gp.find(g => g.from === c);
+    const res = pick.dist ? (() => {
+      const pl = P.playsLike(Number(pick.dist), { windKmh: Number(pick.wind) || 0, dir: pick.dir, tempC: pick.temp === "" || pick.temp == null ? null : Number(pick.temp) });
+      return { pl, c: P.pickClub(list, pl) };
+    })() : null;
+    return `<div class="card">
+        <h3>Club picker</h3>
+        ${list.length ? "" : `<p class="small">Add your carry distances below first.</p>`}
+        <div class="grid2">
+          <div class="field"><label for="pkDist">Distance to target (yd)</label><input id="pkDist" type="number" inputmode="numeric" min="10" max="350" value="${esc(pick.dist)}"></div>
+          <div class="field"><label for="pkTemp">Temperature (°C)</label><input id="pkTemp" type="number" inputmode="numeric" min="-10" max="40" value="${esc(pick.temp ?? "")}"></div>
+        </div>
+        <div class="field"><span class="lbl">Wind on this shot</span><div class="seg" role="group" aria-label="Wind direction">
+          ${[["none", "None"], ["into", "Into"], ["help", "Helping"], ["cross", "Across"]].map(([k, v]) => `<button type="button" data-dir="${k}" aria-pressed="${pick.dir === k}">${v}</button>`).join("")}</div></div>
+        <div class="field"><label for="pkWind">Wind speed (km/h)${nowWx ? `, forecast now ${nowWx.wind}` : ""}</label><input id="pkWind" type="number" inputmode="numeric" min="0" max="100" value="${esc(pick.wind ?? "")}"></div>
+        ${res ? `<div class="pick-out">
+            <p class="pick-pl">Plays like <b>${res.pl} yd</b>${res.pl !== Number(pick.dist) ? ` (${res.pl > pick.dist ? "+" : ""}${res.pl - pick.dist})` : ""}</p>
+            ${res.c ? `<p class="pick-club"><b>${esc(res.c.club)}</b> <span>carries ${res.c.carry}</span></p>
+              <p class="small">${res.c.short ? "That's your longest club and it won't get there: plan a lay-up. " : ""}${res.c.down ? `Less: ${esc(res.c.down.club)} (${res.c.down.carry}). ` : ""}${res.c.up ? `More: ${esc(res.c.up.club)} (${res.c.up.carry}).` : ""}</p>` : ""}
+            ${pick.dir === "cross" ? `<p class="small">Crosswind doesn't change the distance much; aim off and pick your safe side.</p>` : ""}
+            ${pick.dir === "into" && Number(pick.wind) >= 20 ? `<p class="small">Into the wind, a lower flight with normal spin holds up better: club up and swing smooth rather than hit harder.</p>` : ""}
+          </div>` : ""}
+      </div>
+      <div class="card">
+        <h3>Your yardage card</h3>
+        <p class="small">Average carry for each club from good strikes (the carry test in Library gives you these). Changes here save to Profile too.</p>
+        <table class="ycard"><thead><tr><th scope="col">Club</th><th scope="col">Carry (yd)</th><th scope="col">Gap</th></tr></thead><tbody>
+        ${G.CLUBS.map(c => { const g = gapFor(c); const cur = (S.profile.equipment.clubs || {})[c] || "";
+          return `<tr><th scope="row">${esc(c)}</th><td><input inputmode="numeric" maxlength="3" data-yclub="${esc(c)}" aria-label="${esc(c)} carry in yards" value="${esc(cur)}"></td>
+            <td class="gap" data-flag="${g ? g.flag : ""}">${g ? `${g.gap} to ${esc(g.to)}${g.flag ? `<span>${esc(flagTxt[g.flag])}</span>` : ""}` : ""}</td></tr>`; }).join("")}
+        </tbody></table>
+        <p class="small muted">Scratch players usually have about 9–14 yards between irons and 16–18 between full wedges. Flags show gaps under 6 or over 18 yards (22 for wedges and woods).</p>
+        <p class="small muted src">${srcLinks(G.YARDS.src)}</p>
+      </div>`;
+  }
+  function bindYards() {
+    const upd = () => {   // re-render, keeping scroll position and the field you're typing in
+      const y = window.scrollY, id = document.activeElement && document.activeElement.id;
+      renderPlay(); window.scrollTo(0, y);
+      if (id && $("#" + id)) { const el = $("#" + id); el.focus(); try { const n = el.value.length; el.setSelectionRange(n, n); } catch (e) { /* number inputs */ } }
+    };
+    $("#pkDist").oninput = e => { pick.dist = e.target.value; clearTimeout(bindYards.t); bindYards.t = setTimeout(upd, 500); };
+    $("#pkWind").onchange = e => { pick.wind = e.target.value; upd(); };
+    $("#pkTemp").onchange = e => { pick.temp = e.target.value; upd(); };
+    $$("[data-dir]").forEach(b => b.onclick = () => { pick.dir = b.dataset.dir; upd(); });
+    $$("[data-yclub]").forEach(i => i.onchange = () => { setProfile(pp => { pp.equipment.clubs[i.dataset.yclub] = i.value.replace(/[^\d]/g, ""); }); upd(); });
+  }
+
   // ---------- mental ----------
   function srcLinks(list) { return list.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a>`).join("; "); }
   function mentalHTML() {
@@ -1214,7 +1274,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.10, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.11, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

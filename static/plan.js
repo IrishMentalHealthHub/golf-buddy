@@ -689,6 +689,41 @@
     return best;
   }
 
+
+  // ---------- yardages ----------
+  function carries(s) {
+    const c = (s.profile.equipment && s.profile.equipment.clubs) || {};
+    return G.CLUBS.map(club => ({ club, carry: Number(c[club]) || null })).filter(x => x.carry);
+  }
+  const WIDE = ["Driver", "3-wood", "Hybrid", "PW", "GW", "SW", "LW"];
+  function gaps(list) {
+    const out = [];
+    for (let i = 0; i < list.length - 1; i++) {
+      const a = list[i], b = list[i + 1], gap = a.carry - b.carry;
+      const [lo, hi] = WIDE.includes(a.club) || WIDE.includes(b.club) ? G.YARDS.gapWedge : G.YARDS.gapIron;
+      out.push({ from: a.club, to: b.club, gap, flag: gap <= 0 ? "overlap" : gap < lo ? "tight" : gap > hi ? "wide" : "" });
+    }
+    return out;
+  }
+  // How far a shot plays: wind along the line (km/h; dir "into" | "help" | "cross" | "none") and temperature (°C).
+  function playsLike(dist, { windKmh = 0, dir = "none", tempC = null } = {}) {
+    const mph = windKmh / 1.609;
+    let d = dist;
+    if (dir === "into") d *= 1 + G.YARDS.headPerMph * mph;
+    else if (dir === "help") d *= 1 - G.YARDS.tailPerMph * mph;
+    if (tempC != null) d -= ((tempC * 9 / 5 + 32) - 75) / 10 * G.YARDS.tempPer10F;   // cold plays longer
+    return Math.round(d);
+  }
+  // The club whose carry is closest to the playing distance, preferring one that gets there.
+  function pickClub(list, target) {
+    if (!list.length) return null;
+    const sorted = list.slice().sort((a, b) => a.carry - b.carry);
+    const reach = sorted.find(x => x.carry >= target - 3);
+    const best = reach || sorted[sorted.length - 1];
+    const i = sorted.indexOf(best);
+    return { club: best.club, carry: best.carry, short: !reach, down: sorted[i - 1] || null, up: sorted[i + 1] || null };
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -749,7 +784,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

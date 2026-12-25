@@ -32,6 +32,9 @@
     taper2023: { label: "Wang et al. 2023: tapering meta-analysis (PLOS One)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/" },
     openMeteo: { label: "Weather data by Open-Meteo.com", url: "https://open-meteo.com/" },
     pettlep: { label: "PETTLEP imagery + practice study", url: "https://etds.lib.ntnu.edu.tw/thesis/detail/567a46fb65b879e813f14c457662536a" },
+    tempCarry: { label: "Golf.com / Andrew Rice Trackman study: temperature and carry", url: "https://golf.com/instruction/temperature-affects-carry-distance-play-smart/" },
+    windRule: { label: "Colorado AvidGolfer: headwind 1% per mph, tailwind 0.5%", url: "https://coloradoavidgolfer.com/ride-like-the-wind/" },
+    gapping: { label: "MyGolfSpy / Shot Scope: normal yardage gaps", url: "https://mygolfspy.com/?p=314592" },
     decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
     hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
     callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
@@ -477,6 +480,17 @@
     src: [SRC.openMeteo],
   };
 
+
+  // Yardage card and club picker. Rules of thumb from Trackman-based research; your own numbers always win.
+  const YARDS = {
+    tempPer10F: 2,          // yards of carry per club per 10°F away from 75°F
+    headPerMph: 0.01,       // headwind: plays about 1% longer per mph
+    tailPerMph: 0.005,      // tailwind: about 0.5% shorter per mph
+    gapIron: [6, 18],       // flag iron gaps under 6 or over 18 yards (scratch: about 9–14)
+    gapWedge: [6, 22],      // wedges and woods can run wider (scratch wedges: about 16–18)
+    src: [SRC.tempCarry, SRC.windRule, SRC.gapping],
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -516,7 +530,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -610,3 +610,25 @@ test("Kiran block on demand: 6 weeks of his circuit, 3 gym sessions a week, then
   assert.equal(P.kiranWeek(s, 7), 0);
   assert.equal(P.kiranStatus(s, "2026-12-25"), null);
 });
+
+// ---------------------------------------------------------------- Yardages (v0.11)
+test("plays-like distance: headwind 1%/mph, tailwind 0.5%/mph, about 2 yd per 10°F from 75°F", () => {
+  assert.equal(P.playsLike(150, { windKmh: 16.09, dir: "into" }), 165);
+  assert.equal(P.playsLike(150, { windKmh: 16.09, dir: "help" }), 143);
+  assert.equal(P.playsLike(150, { windKmh: 30, dir: "cross" }), 150);
+  assert.equal(P.playsLike(150, { tempC: 7.2 }), 156);          // 45°F: 6 yards longer
+  assert.equal(P.playsLike(150, { tempC: 23.9 }), 150);         // 75°F: no change
+});
+test("yardage gaps are flagged and the club picker reaches the target", () => {
+  const s = P.blankState();
+  Object.assign(s.profile.equipment.clubs, { Driver: "250", "7-iron": "150", "8-iron": "147", "9-iron": "125", PW: "115" });
+  const list = P.carries(s);
+  assert.deepEqual(list.map(x => x.club), ["Driver", "7-iron", "8-iron", "9-iron", "PW"]);
+  const g = P.gaps(list);
+  assert.equal(g.find(x => x.from === "7-iron").flag, "tight");    // 3 yards
+  assert.equal(g.find(x => x.from === "8-iron").flag, "wide");     // 22 yards between irons
+  assert.equal(g.find(x => x.from === "Driver").flag, "wide");     // 100 yards: no woods or long irons
+  const p = P.pickClub(list, 140);
+  assert.equal(p.club, "8-iron"); assert.equal(p.up.club, "7-iron"); assert.equal(p.down.club, "9-iron");
+  assert.equal(P.pickClub(list, 300).short, true);
+});

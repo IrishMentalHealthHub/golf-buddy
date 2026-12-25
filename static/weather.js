@@ -13,7 +13,8 @@
     const out = {};
     h.time.forEach((t, i) => {
       const date = t.slice(0, 10), hour = Number(t.slice(11, 13));
-      const d = out[date] || (out[date] = { date, wind: 0, gust: 0, rain: 0, prob: 0, tMin: null, tMax: null, morning: null, thunder: false, snow: false, code: 0 });
+      const d = out[date] || (out[date] = { date, wind: 0, gust: 0, rain: 0, prob: 0, tMin: null, tMax: null, morning: null, thunder: false, snow: false, code: 0, hours: {} });
+      d.hours[hour] = { wind: Math.round(h.wind_speed_10m[i] || 0), temp: h.temperature_2m[i] };
       const temp = h.temperature_2m[i];
       if (temp != null) { d.tMin = d.tMin == null ? temp : Math.min(d.tMin, temp); d.tMax = d.tMax == null ? temp : Math.max(d.tMax, temp); }
       if (hour >= 8 && hour <= 10 && temp != null) d.morning = d.morning == null ? temp : Math.min(d.morning, temp);

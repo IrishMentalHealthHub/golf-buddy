@@ -371,3 +371,22 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .vid-pair .vid { max-height: 46vh; }
 .vid-pair p { margin: 0 0 4px; font-size: 13px; }
 .kiran-card { border-color: #ecd37c; }
+
+/* ---------- yardages (v0.11) ---------- */
+.seg[role="tablist"] button { font-size: 13px; padding: 8px 2px; }
+.lbl { display: block; font-size: 14px; color: var(--ink2); margin-bottom: 5px; font-weight: 600; }
+.pick-out { border-top: 1px solid var(--rule); margin-top: 6px; padding-top: 10px; }
+.pick-pl { margin: 0; color: var(--ink2); }
+.pick-pl b { color: var(--ink); }
+.pick-club { margin: 4px 0; display: flex; align-items: baseline; gap: 10px; }
+.pick-club b { font: 800 44px/1 var(--cond); font-variation-settings: "wdth" 72; color: var(--green); }
+.pick-club span { color: var(--ink2); font-weight: 600; }
+.ycard { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 15px; }
+.ycard th, .ycard td { border-top: 1px solid var(--rule-soft); padding: 6px 4px; text-align: left; vertical-align: middle; }
+.ycard thead th { border-top: 0; font-size: 13px; color: var(--ink3); font-weight: 600; }
+.ycard th[scope="row"] { font-weight: 700; width: 74px; }
+.ycard input { width: 64px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 6px; padding: 7px 6px; font: 700 16px var(--cond); font-variation-settings: "wdth" 72; text-align: center; }
+.ycard .gap { font-size: 13.5px; color: var(--ink2); }
+.ycard .gap span { display: block; font-size: 12.5px; font-weight: 600; }
+.ycard .gap[data-flag="wide"] span, .ycard .gap[data-flag="overlap"] span { color: var(--pencil); }
+.ycard .gap[data-flag="tight"] span { color: #7a4b08; }
