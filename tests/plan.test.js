@@ -254,3 +254,90 @@ test("normState repairs bad data", () => {
   assert.deepEqual(s.logs, {});
   assert.equal(P.normState(null).v, 1);
 });
+
+// ---------------------------------------------------------------- Roster Buddy link (v0.3)
+function linked(days, from = "2027-01-01", to = "2027-03-31", times = {}) {
+  const s = P.blankState();
+  s.profile.start = "2026-12-28";
+  s.roster = { t: 1, origin: "https://roster-buddy.onrender.com", id: "AbCdEfGhIjKlMnOpQrStUv", key: "k".repeat(43), from, to, days, times };
+  return P.normState(s);
+}
+
+test("roster shifts set day types (long day, night, after nights, before nights, leave, study, sick)", () => {
+  const s = linked({
+    "2027-01-04": "LD", "2027-01-05": "LD",
+    "2027-01-07": "N", "2027-01-08": "N",
+    "2027-01-11": "AL", "2027-01-12": "SD", "2027-01-13": "SICK", "2027-01-15": "TT",
+  });
+  assert.equal(P.dayType(s, "2027-01-15"), "short");
+  assert.equal(P.dayType(s, "2027-01-04"), "work");
+  assert.equal(P.dayType(s, "2027-01-06"), "short");   // night tonight
+  assert.equal(P.dayType(s, "2027-01-07"), "night");
+  assert.equal(P.dayType(s, "2027-01-08"), "night");
+  assert.equal(P.dayType(s, "2027-01-09"), "rest");    // off after nights
+  assert.equal(P.dayType(s, "2027-01-10"), "off");
+  assert.equal(P.dayType(s, "2027-01-11"), "off");     // annual leave = full day
+  assert.equal(P.dayType(s, "2027-01-12"), "short");
+  assert.equal(P.dayType(s, "2027-01-13"), "rest");
+  assert.equal(P.typeSource(s, "2027-01-04"), "roster");
+});
+
+test("hand changes beat the roster; outside the roster window the usual week is used", () => {
+  const s = linked({ "2027-01-04": "LD" });
+  s.dayTypes["2027-01-04"] = { v: "off", t: 5 };
+  assert.equal(P.dayType(s, "2027-01-04"), "off");
+  assert.equal(P.typeSource(s, "2027-01-04"), "manual");
+  s.dayTypes["2027-01-04"] = { v: null, t: 6 };          // "Use my roster"
+  assert.equal(P.dayType(s, "2027-01-04"), "work");
+  const outside = "2027-05-03";                           // a Monday after the window
+  assert.equal(P.typeSource(s, outside), "usual");
+  assert.equal(P.dayType(s, outside), s.profile.week[P.weekday(outside)]);
+});
+
+test("a night shift day builds a recovery-only session", () => {
+  const s = linked({ "2027-01-07": "N" });
+  const sess = P.session(s, "2027-01-07");
+  assert.equal(sess.type, "night");
+  assert.ok(sess.mins <= 20);
+});
+
+test("feed cleaning drops bad dates, codes and times", () => {
+  const f = P.cleanFeed({ v: 1, from: "2027-01-01", to: "2027-01-31",
+    days: { "2027-01-02": "LD", "2027-02-10": "LD", "bad": "N", "2027-01-03": "HACK" },
+    times: { "2027-01-02": ["08:00", "20:00"], "2027-01-05": ["x", "y"] } });
+  assert.deepEqual(f.days, { "2027-01-02": "LD" });
+  assert.deepEqual(f.times, { "2027-01-02": ["08:00", "20:00"] });
+  assert.equal(P.cleanFeed({ v: 2 }), null);
+  assert.deepEqual(P.rosterShift(linked({ "2027-01-02": "LD" }, "2027-01-01", "2027-01-31", { "2027-01-02": ["08:00", "20:00"] }), "2027-01-02"),
+    { code: "LD", label: "Long day", time: "08:00 to 20:00" });
+});
+
+test("roster link merges newest-wins, and unlinking syncs to other devices", () => {
+  const a = linked({ "2027-01-04": "LD" });
+  const b = P.normState({ ...a, roster: { t: 9, id: null } });
+  const m = P.mergeStates(a, b);
+  assert.equal(m.roster.id, null);
+  assert.equal(P.typeSource(P.normState(m), "2027-01-04"), "usual");
+  const newer = linked({ "2027-01-05": "N" }); newer.roster.t = 20;
+  assert.equal(P.mergeStates(b, newer).roster.days["2027-01-05"], "N");
+  assert.notEqual(P.fingerprint(a), P.fingerprint(newer));
+});
+
+test("link code parsing and feed decryption (same format Roster Buddy writes)", async () => {
+  const R = require("../static/roster.js");
+  const b64u = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const key = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  const id = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const code = "RBF1." + b64u(Buffer.from(JSON.stringify({ o: "https://roster-buddy.onrender.com", i: id, k: key })));
+  assert.deepEqual(R.parseCode(" " + code + "\n"), { origin: "https://roster-buddy.onrender.com", id, key });
+  assert.equal(R.parseCode("RBF1." + b64u(Buffer.from(JSON.stringify({ o: "http://evil.example", i: id, k: key })))), null);
+  assert.equal(R.parseCode("RBF1." + b64u(Buffer.from(JSON.stringify({ o: "javascript:alert(1)", i: id, k: key })))), null);
+  assert.equal(R.parseCode("hello"), null);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await crypto.subtle.importKey("raw", Buffer.from(key.replace(/-/g, "+").replace(/_/g, "/"), "base64"), "AES-GCM", false, ["encrypt"]);
+  const payload = { v: 1, from: "2027-01-01", to: "2027-01-31", days: { "2027-01-02": "N" }, times: {} };
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode("rb-feed-v1") }, k, new TextEncoder().encode(JSON.stringify(payload)));
+  const box = { ct: Buffer.from(ct).toString("base64"), iv: Buffer.from(iv).toString("base64") };
+  assert.deepEqual(await R.decrypt(box, key), payload);
+  await assert.rejects(R.decrypt(box, b64u(crypto.getRandomValues(new Uint8Array(32)))));
+});

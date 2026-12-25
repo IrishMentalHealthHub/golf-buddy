@@ -22,7 +22,12 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
+
+# Where Roster Buddy may live: any Render app by default, plus ROSTER_ORIGIN if you host it elsewhere.
+# Golf Buddy only reads Roster Buddy's encrypted shift feed from here; nothing is sent to it.
+_ro = os.environ.get("ROSTER_ORIGIN", "").strip().rstrip("/")
+ROSTER_ORIGINS = "https://*.onrender.com" + (f" {_ro}" if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?", _ro) else "")
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
@@ -345,7 +350,7 @@ def security_headers(resp):
         "font-src https://fonts.gstatic.com; "
         "img-src 'self' data:; "
         "script-src 'self'; "
-        "connect-src 'self'; "
+        f"connect-src 'self' {ROSTER_ORIGINS}; "
         "frame-ancestors 'none'; "
         "form-action 'self'; base-uri 'none'"
     )

@@ -54,6 +54,7 @@
       checkins: {},  // date -> {sleep, soreness, energy, t}
       logs: {},      // "date|drillId" -> {done, score, note, t}
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
+      roster: null,  // Roster Buddy link: {t, origin, id, key, from, to, days{date: LD|N|AL|SD|SICK|REST}, times{date: [start, end]}, updatedAt}
     };
   }
 
@@ -67,6 +68,7 @@
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
     for (const k of ["dayTypes", "checkins", "logs", "blocks"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.roster = normRoster(s.roster);
     return out;
   }
 
@@ -85,12 +87,60 @@
       checkins: mergeMap(a.checkins, b.checkins),
       logs: mergeMap(a.logs, b.logs),
       blocks: mergeMap(a.blocks, b.blocks),
+      roster: newestRoster(a.roster, b.roster),
     };
   }
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks)]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster]);
+  }
+
+
+  // ---------- Roster Buddy link ----------
+  // Shift codes from Roster Buddy. Long days are 12 hours, so a work day gets one short slot; nights get recovery only.
+  const SHIFT_CODES = ["LD", "N", "TT", "AL", "SD", "SICK", "REST"];
+  const SHIFT_LABEL = { LD: "Long day", N: "Night", TT: "Transfer / tribunal", AL: "Annual leave", SD: "Study day", SICK: "Sick", REST: "Off" };
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}$/, HM_RE = /^\d{2}:\d{2}$/;
+  function cleanFeed(p) {
+    // Only trust well-formed dates, known codes and HH:MM times from the decrypted feed.
+    if (!p || p.v !== 1 || !ISO_RE.test(p.from) || !ISO_RE.test(p.to) || p.from > p.to) return null;
+    const days = {}, times = {};
+    for (const [d, c] of Object.entries(p.days || {})) if (ISO_RE.test(d) && SHIFT_CODES.includes(c) && d >= p.from && d <= p.to) days[d] = c;
+    for (const [d, t] of Object.entries(p.times || {})) if (days[d] && Array.isArray(t) && t.length === 2 && HM_RE.test(t[0]) && HM_RE.test(t[1])) times[d] = [t[0], t[1]];
+    return { from: p.from, to: p.to, days, times };
+  }
+  function normRoster(r) {
+    if (!r || typeof r !== "object") return null;
+    if (!r.id || !r.key || !r.origin) return r.t ? { t: Number(r.t) || 0, id: null } : null;  // unlinked (kept so it syncs)
+    const f = cleanFeed({ v: 1, from: r.from, to: r.to, days: r.days, times: r.times });
+    return { t: Number(r.t) || 0, origin: String(r.origin), id: String(r.id), key: String(r.key),
+      from: f ? f.from : null, to: f ? f.to : null, days: f ? f.days : {}, times: f ? f.times : {}, updatedAt: r.updatedAt || null };
+  }
+  function newestRoster(a, b) {
+    // Unlinking is stored as {t, id: null} so it beats an older linked copy on another device.
+    const ta = (a && a.t) || 0, tb = (b && b.t) || 0;
+    return tb > ta ? b : a;
+  }
+  function rosterType(s, date) {
+    const r = s.roster;
+    if (!r || !r.from || date < r.from || date > r.to) return null;
+    const code = r.days[date], prev = r.days[addDays(date, -1)], next = r.days[addDays(date, 1)];
+    if (code === "N") return "night";
+    if (code === "LD") return "work";
+    if (code === "SD" || code === "TT") return "short";   // study day, or a 4-hour transfer / tribunal: about 90 minutes around it
+    if (code === "SICK") return "rest";
+    if (prev === "N") return "rest";          // came off a night this morning: sleep and recover
+    if (next === "N") return "short";         // night tonight: train early, stay fresh
+    return "off";                             // day off or annual leave
+  }
+  function rosterShift(s, date) {
+    const r = s.roster;
+    if (!r || !r.from || date < r.from || date > r.to) return null;
+    const code = r.days[date];
+    if (!code) return { code: null, label: r.days[addDays(date, -1)] === "N" ? "Off after a night" : "Off" };
+    const t = r.times[date];
+    return { code, label: SHIFT_LABEL[code], time: t ? `${t[0]} to ${t[1]}` : "" };
   }
 
   // ---------- programme calendar ----------
@@ -98,7 +148,9 @@
   const progDay = (s, date) => s.profile.start ? diffDays(s.profile.start, date) : -1;
   const weekIndex = (s, date) => Math.floor(progDay(s, date) / 7);
   const weekStart = (s, date) => addDays(s.profile.start, weekIndex(s, date) * 7);
-  const dayType = (s, date) => (s.dayTypes[date] && s.dayTypes[date].v) || s.profile.week[weekday(date)] || "work";
+  // A day's type: what you set by hand, else what your roster says, else your usual week.
+  const dayType = (s, date) => (s.dayTypes[date] && s.dayTypes[date].v) || rosterType(s, date) || s.profile.week[weekday(date)] || "work";
+  const typeSource = (s, date) => (s.dayTypes[date] && s.dayTypes[date].v) ? "manual" : rosterType(s, date) ? "roster" : "usual";
   const yearWeek = w => (w - 1) % 51;                     // 0..50 for w >= 1
   function blockOf(w) {
     if (w <= 0) return 0;
@@ -471,7 +523,7 @@
 
   const api = {
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
-    blankState, normState, mergeStates, fingerprint,
+    blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
     readiness, readinessLevel, session, coverage, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };

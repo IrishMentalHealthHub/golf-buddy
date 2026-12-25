@@ -2,6 +2,18 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.3.0: linked to Roster Buddy
+
+- Profile, Roster Buddy: paste the link code from Roster Buddy (Settings, Golf Buddy). Each day's type then follows your shifts:
+  long day = work day (one short slot), night = recovery only, the day after nights = rest day, the day before a night = short day,
+  study day or transfer / tribunal = short day, sick = rest day, days off and annual leave = full day off.
+- Days you change by hand stay as you set them ("Use my roster" puts them back). Days the roster doesn't cover use your usual week.
+- Today shows the shift (e.g. "Roster: Long day, 08:00 to 20:00"); Week rows show it too.
+- Checks for roster changes when the app opens or comes back to the screen (at most every 15 minutes), or tap Check for changes.
+- The shifts arrive encrypted; the key is in the link code and never goes to either server.
+- Stopped the 45-second background sync check (it now syncs when you open the app, change something, or come back to it), which saves Render hours and Neon compute.
+- Optional env var `ROSTER_ORIGIN` if Roster Buddy is hosted somewhere other than onrender.com.
+
 ## v0.2.1: new look
 
 - Light scorecard design: paper card on fairway green, Archivo type, flag yellow for finished work.

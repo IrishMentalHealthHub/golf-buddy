@@ -65,6 +65,7 @@
         <p class="day-sub">${esc(sess.preStart ? "Before your start date" : blockLine(sess))}</p>
         <div class="day-nav">
           <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          ${rosterTag(selDate)}
           ${sess.phase && !["baseline", "off"].includes(sess.phase) ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label.toLowerCase())}</span>` : ""}
           ${isToday ? "" : `<button type="button" class="back-today" data-act="today">Back to today</button>`}
         </div>
@@ -251,7 +252,7 @@
       return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
         <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
-          <span>${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
+          <span>${esc(rosterWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
@@ -326,7 +327,11 @@
   function openType(date) {
     typeDate = date;
     const cur = P.dayType(S, date), own = S.dayTypes[date] && S.dayTypes[date].v;
-    $("#typeNote").textContent = `${fmt(date)}. Your pattern says ${P.DAY_TYPES[S.profile.week[P.weekday(date)]].label.toLowerCase()}. The session rebuilds to fit.`;
+    const rs = P.rosterShift(S, date), rt = P.rosterType(S, date);
+    $("#typeNote").textContent = rt
+      ? `${fmt(date)}. Your roster says ${rs.label.toLowerCase()}${rs.time ? ` (${rs.time})` : ""}, so this is a ${P.DAY_TYPES[rt].label.toLowerCase()}. Change it if your day is different. The session rebuilds to fit.`
+      : `${fmt(date)}. Your pattern says ${P.DAY_TYPES[S.profile.week[P.weekday(date)]].label.toLowerCase()}. The session rebuilds to fit.`;
+    $("#typeReset").textContent = rt ? "Use my roster" : "Use my weekly pattern";
     $("#typeOpts").innerHTML = P.TYPE_ORDER.map(t => `<button type="button" class="opt" data-type="${t}" aria-pressed="${cur === t}">
       <b>${esc(P.DAY_TYPES[t].label)}</b><span>${{ off: "Full college-style day, about 4 hours plus gym", short: "About 90 minutes", work: "One slot: a home session or a short golf session", night: "Sleep first: gentle mobility and breathing only, no hard training", rest: "Mobility and breathing only" }[t]}</span></button>`).join("");
     $("#typeReset").hidden = !own;
@@ -368,13 +373,115 @@
     commit();
   });
 
+
+  // ======================= Roster Buddy link =======================
+  const RCHECK = "golfbuddy.rosterChecked";
+  let rosterState = { busy: false, error: "" };
+  function rosterTag(date) {
+    const rs = P.rosterShift(S, date);
+    if (!rs) return "";
+    const src = P.typeSource(S, date);
+    const what = rs.code ? `${rs.label}${rs.time ? ", " + rs.time : ""}` : rs.label;
+    return `<span class="tag roster-tag${src === "manual" ? " overridden" : ""}">${src === "manual" ? "Roster said" : "Roster"}: ${esc(what)}</span>`;
+  }
+  function rosterWord(date) {
+    const rs = P.rosterShift(S, date);
+    return rs && ["LD", "TT", "AL", "SD", "SICK"].includes(rs.code) ? rs.label + ". " : "";
+  }
+  function checkedAgo() {
+    const t = Number(localStorage.getItem(RCHECK)) || 0;
+    if (!t) return "not yet";
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : fmt(new Date(t).toISOString().slice(0, 10)) + " " + new Date(t).toTimeString().slice(0, 5);
+  }
+  function rosterCardHTML() {
+    const r = S.roster;
+    if (!r || !r.id) return `
+      <div class="card roster-card"><h3>Roster Buddy</h3>
+        <p>Link your roster and each day's session is built around your shifts: long days get one short slot, nights get recovery only, the day after nights is a rest day, and days off get the full session.</p>
+        <ol class="steps">
+          <li>In Roster Buddy, open Settings, then Golf Buddy, and tap Link Golf Buddy.</li>
+          <li>Tap Copy code.</li>
+          <li>Paste it here.</li>
+        </ol>
+        <div class="field"><label for="rbCode">Link code</label><textarea id="rbCode" rows="3" spellcheck="false" autocomplete="off" placeholder="RBF1.…"></textarea></div>
+        ${rosterState.error ? `<p class="form-err" role="alert">${esc(rosterState.error)}</p>` : ""}
+        <button type="button" class="primary wide" id="rbLink" ${rosterState.busy ? "disabled" : ""}>${rosterState.busy ? "Linking… (Roster Buddy may take a minute to wake up)" : "Link roster"}</button>
+      </div>`;
+    const shifts = Object.keys(r.days).filter(d => d >= todayISO() && ["LD", "N", "TT"].includes(r.days[d])).length;
+    return `
+      <div class="card roster-card"><h3>Roster Buddy</h3>
+        <p><b>Linked.</b> ${shifts} shift${shifts === 1 ? "" : "s"} coming up${r.to ? `, roster known up to ${esc(fmt(r.to))}` : ""}. Days you change by hand stay as you set them.</p>
+        <p class="small muted">Last checked ${esc(checkedAgo())}${r.updatedAt ? `. Roster Buddy last sent your shifts ${esc(fmt(String(r.updatedAt).slice(0, 10)))}` : ""}.</p>
+        ${rosterState.error ? `<p class="form-err" role="alert">${esc(rosterState.error)}</p>` : ""}
+        <div class="sheet-acts">
+          <button type="button" class="ghost" id="rbCheck" ${rosterState.busy ? "disabled" : ""}>${rosterState.busy ? "Checking…" : "Check for changes"}</button>
+          <button type="button" class="ghost danger" id="rbUnlink">Unlink</button>
+        </div>
+      </div>`;
+  }
+  function bindRosterCard() {
+    const link = $("#rbLink"), chk = $("#rbCheck"), un = $("#rbUnlink");
+    if (link) link.onclick = async () => {
+      const parsed = GBRoster.parseCode($("#rbCode").value);
+      if (!parsed) { rosterState.error = "That isn't a Roster Buddy link code. Copy it again from Roster Buddy, Settings, Golf Buddy."; return renderProfile(); }
+      await rosterFetch(parsed, true);
+    };
+    if (chk) chk.onclick = () => rosterFetch(S.roster, false);
+    if (un) un.onclick = () => {
+      if (!confirm("Unlink Roster Buddy? Golf Buddy goes back to your usual week. To stop Roster Buddy sharing too, tap Stop sharing there.")) return;
+      S.roster = { t: now(S.roster), id: null };
+      localStorage.removeItem(RCHECK);
+      rosterState.error = "";
+      commit();
+      toast("Roster unlinked");
+    };
+  }
+  const ROSTER_ERR = {
+    gone: "Roster Buddy isn't sharing your shifts any more. Link again with a new code, or unlink.",
+    key: "That code can't open your roster. Copy a fresh code from Roster Buddy.",
+    timeout: "Roster Buddy didn't answer in time (it may be waking up). Try again in a minute.",
+    offline: "Couldn't reach Roster Buddy. Check your connection and try again.",
+    server: "Roster Buddy had a problem. Try again later.",
+    bad: "That link isn't valid. Copy a fresh code from Roster Buddy.",
+  };
+  async function rosterFetch(link, isNew) {
+    if (!link || !link.id || rosterState.busy) return;
+    rosterState = { busy: true, error: "" };
+    if (view === "profile") renderProfile();
+    try {
+      const { payload, updatedAt } = await GBRoster.fetchFeed(link);
+      const feed = P.cleanFeed(payload);
+      if (!feed) throw Object.assign(new Error("bad feed"), { kind: "server" });
+      localStorage.setItem(RCHECK, String(Date.now()));
+      const old = S.roster || {};
+      const same = !isNew && old.id === link.id && JSON.stringify([old.from, old.to, old.days, old.times]) === JSON.stringify([feed.from, feed.to, feed.days, feed.times]);
+      rosterState = { busy: false, error: "" };
+      if (same) { if (view === "profile") renderProfile(); return; }
+      S.roster = { t: now(S.roster), origin: link.origin, id: link.id, key: link.key, ...feed, updatedAt };
+      commit();
+      toast(isNew ? "Roster linked. Your sessions now follow your shifts." : "Roster updated. Sessions rebuilt to fit.");
+    } catch (e) {
+      rosterState = { busy: false, error: ROSTER_ERR[e.kind] || ROSTER_ERR.server };
+      if (view === "profile") renderProfile();
+    }
+  }
+  // Quietly check for roster changes when the app opens or comes back, at most every 15 minutes.
+  function rosterAuto() {
+    if (!S.roster || !S.roster.id || !navigator.onLine) return;
+    const last = Number(localStorage.getItem(RCHECK)) || 0;
+    if (Date.now() - last < 15 * 60000) return;
+    rosterFetch(S.roster, false);
+  }
+
   // ======================= Profile =======================
   function renderProfile() {
     const el = $("#view-profile"), p = S.profile, eq = p.equipment;
     el.innerHTML = `<h2 class="view-title">Profile</h2>
+      ${rosterCardHTML()}
       <div class="card"><h3>Programme</h3>
         <div class="field"><label for="pfStart">Start date (baseline week begins here)</label><input type="date" id="pfStart" value="${esc(p.start || "")}"></div>
-        <p class="small">Usual week (Roster Buddy fills this in from the next update):</p>
+        <p class="small">${S.roster && S.roster.id ? "Usual week (used for days your roster doesn't cover yet):" : "Usual week (your roster replaces this once Roster Buddy is linked):"}</p>
         ${patternHTML("pf")}
       </div>
       ${levelsHTML()}
@@ -397,13 +504,14 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.2.1, full-year programme. Next: Roster Buddy link and smart re-planning.</p>`;
+      <p class="small muted">Golf Buddy v0.3, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
     $("#pfBall").onchange = e => setProfile(pp => { pp.equipment.slamBall = e.target.value.trim(); });
     $("#pfBands").onchange = e => setProfile(pp => { pp.equipment.bands = e.target.value.trim(); });
     $$("#view-profile [data-club]").forEach(i => i.onchange = () => setProfile(pp => { pp.equipment.clubs[i.dataset.club] = i.value.replace(/[^\d]/g, ""); }));
+    bindRosterCard();
     $("#exportBtn").onclick = exportData;
     $("#importBtn").onclick = () => $("#importFile").click();
     $("#importFile").onchange = importData;
@@ -582,10 +690,9 @@
     closeSheet("acctScrim"); setSync("local"); render();
     toast("Logged out. Your programme is safe in your account.");
   };
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { syncNow(); rosterAuto(); } });
   window.addEventListener("online", () => syncNow());
   window.addEventListener("focus", () => syncNow());
-  setInterval(() => { if (document.visibilityState === "visible") syncNow(); }, 45000);
   async function startSync() {
     if (!acct.email) return setSync("local");
     encKey = await Sync.loadKey();
@@ -599,5 +706,6 @@
   setInterval(() => { const t = todayISO(); if (t !== lastDay) { if (selDate === lastDay) selDate = t; lastDay = t; render(); } }, 60000);
   show("today");
   startSync();
+  rosterAuto();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();
