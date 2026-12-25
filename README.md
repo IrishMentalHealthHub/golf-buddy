@@ -2,6 +2,14 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.12.0: where the shots go (strokes lost estimate)
+
+- Play, Rounds: estimated shots lost against scratch per round, split into off the tee, approach shots, short game, putting
+  and penalties, over your last 5 rounds. Putting (your putts minus scratch's 30.7) and penalties come straight from the card;
+  the rest of the gap is shared between long and short game by how far greens and up-and-downs trail scratch. The parts add
+  up to your real score against par. It's an estimate: shot-by-shot strokes gained needs every shot's position.
+- The plan's round focus now uses the biggest loss (0.5 shots a round or more): that practice area gets about 10% more time.
+
 ## v0.11.0: yardage card and club picker
 
 - Play, Yards: your carry for every club (same numbers as Profile, Equipment), with each gap checked: under 6 yards or over

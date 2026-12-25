@@ -411,8 +411,8 @@ test("round focus needs 3 rounds and picks the biggest gap to scratch", () => {
   assert.equal(P.roundFocus(withRounds([{ date: "2026-12-01", ...base }, { date: "2026-12-02", ...base }])), null);
   const s = withRounds([1, 2, 3].map(d => ({ date: `2026-12-0${d}`, ...base })));
   const f = P.roundFocus(s);
-  assert.equal(f.stat, "threeP");            // 4 three-putts vs scratch 1.3 is the biggest relative gap
-  assert.equal(f.area, "putting");
+  assert.equal(f.stat, "putting");           // 36 putts vs scratch 30.7: the biggest estimated loss
+  assert.equal(f.area, "putting"); assert.ok(f.sg);
 });
 
 test("the round-focus area gets about 10% more practice time", () => {
@@ -425,7 +425,7 @@ test("the round-focus area gets about 10% more practice time", () => {
   for (let i = 0; i < 14 && !found; i++) {
     const d = P.addDays("2027-02-08", i);   // block 3: speed + long game
     const a = P.session(s, d).blocks.find(b => b.area === "long"), b = P.session(plain, d).blocks.find(x => x.area === "long");
-    if (a && b) { found = true; assert.ok(a.mins > b.mins); assert.equal(a.roundFocus, "fir"); }
+    if (a && b) { found = true; assert.ok(a.mins > b.mins); assert.equal(a.roundFocus, "tee"); }
   }
   assert.ok(found, "a long-game block in block 3");
 });
@@ -631,4 +631,15 @@ test("yardage gaps are flagged and the club picker reaches the target", () => {
   const p = P.pickClub(list, 140);
   assert.equal(p.club, "8-iron"); assert.equal(p.up.club, "7-iron"); assert.equal(p.down.club, "9-iron");
   assert.equal(P.pickClub(list, 300).short, true);
+});
+
+// ---------------------------------------------------------------- Strokes lost (v0.12)
+test("strokes lost: parts add up to the score against scratch, putting and penalties from the card", () => {
+  const s = withRounds([1, 2, 3].map(d => ({ date: `2026-12-0${d}`, score: 84, putts: 34, pen: 2, fir: 5, firOf: 14, gir: 6, upd: 3, updOf: 10 })));
+  const sl = P.strokesLost(s);
+  assert.equal(sl.count, 3); assert.equal(sl.total, 12);
+  assert.equal(sl.putting, 3.3); assert.equal(sl.penalties, 2);
+  assert.ok(Math.abs(sl.tee + sl.approach + sl.short + sl.putting + sl.penalties - sl.total) < 0.25);
+  assert.ok(sl.approach > 0 && sl.short > 0 && sl.tee > 0);
+  assert.equal(P.strokesLost(withRounds([{ date: "2026-12-01", score: 80 }])), null);   // needs putts
 });

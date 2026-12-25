@@ -145,7 +145,7 @@
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
       <div class="block-head">
         <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
-        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds show a gap in ${esc(G.ROUND_BENCH[blk.roundFocus].label.toLowerCase())}</span>` : ""}</div>
+        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}</span>` : ""}</div>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
         ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
         ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
@@ -158,6 +158,7 @@
     </article>`;
   }
 
+  const focusLabel = k => (P.SG_LABEL[k] || (G.ROUND_BENCH[k] || {}).label || k);
   function levelTag(area) {
     const l = P.areaLevel(P.levels(S), area);
     if (l == null) return "";
@@ -540,15 +541,29 @@
         <p class="small">Average ${vsParTxt(st.avg.vsPar)} vs par per 18${st.avg.rushed != null ? `, ${st.avg.rushed} rushed shots` : ""}${st.avg.routine != null ? `, routine kept ${st.avg.routine}/10` : ""}.</p>
         <table class="cmp"><thead><tr><th scope="col">Per 18</th><th scope="col">You</th><th scope="col">Scratch</th><th scope="col">Tour</th><th scope="col"><span class="sr">Against scratch</span></th></tr></thead><tbody>${rows}</tbody></table>
         <p class="small muted">*Estimate. Sources: <a href="${G.ROUND_BENCH.fir.src.url}" target="_blank" rel="noopener">${esc(G.ROUND_BENCH.fir.src.label)}</a>; <a href="${G.ROUND_BENCH.upd.src.url}" target="_blank" rel="noopener">${esc(G.ROUND_BENCH.upd.src.label)}</a>.</p>
-        ${focus ? `<div class="level" data-k="steady"><b>Biggest gap: ${esc(G.ROUND_BENCH[focus.stat].label.toLowerCase())}</b>You average ${focus.you}${G.ROUND_BENCH[focus.stat].unit} against scratch ${focus.scratch}${G.ROUND_BENCH[focus.stat].unit}. ${esc(G.AREAS[focus.area] || focus.area)} sessions get about 10% more time until it closes.</div>`
+        ${focus ? `<div class="level" data-k="steady"><b>Biggest loss: ${esc(focusLabel(focus.stat).toLowerCase())}</b>${focus.sg ? `About ${focus.lost} shots a round against scratch.` : `You average ${focus.you}${G.ROUND_BENCH[focus.stat].unit} against scratch ${focus.scratch}${G.ROUND_BENCH[focus.stat].unit}.`} ${esc(G.AREAS[focus.area] || focus.area)} sessions get about 10% more time until it closes.</div>`
           : st.count < 3 ? `<p class="small">Log ${3 - st.count} more round${3 - st.count === 1 ? "" : "s"} and Golf Buddy starts steering practice toward your biggest gap.</p>` : ""}
-      </div>` : `<div class="card"><h3>No rounds yet</h3><p>Log every round you play: score, fairways, greens, putts, up-and-downs and rushed shots. After 3 rounds, the plan steers practice toward where you lose the most against scratch.</p></div>`}
+      </div>${sgHTML()}` : `<div class="card"><h3>No rounds yet</h3><p>Log every round you play: score, fairways, greens, putts, up-and-downs and rushed shots. After 3 rounds, the plan steers practice toward where you lose the most against scratch.</p></div>`}
       ${list.length ? `<h3 class="sec-title">Your rounds</h3><div class="sheet-blocks">${list.map(r => { const n = P.roundNumbers(r);
         return `<button type="button" class="round-row" data-rid="${esc(r.id)}"><span class="rr-score"><b>${esc(r.score)}</b><em>${esc(vsParTxt(num0(r.score) - num0(r.par)))}</em></span>
           <span class="rr-info"><b>${esc(r.course || "Round")}${Number(r.holes) === 9 ? " (9 holes)" : ""}</b><span>${esc(fmt(r.date, { weekday: "short", day: "numeric", month: "short" }))}${[n.fir != null ? `fairways ${n.fir}%` : "", r.gir !== "" && r.gir != null ? `greens ${r.gir}` : "", r.putts !== "" && r.putts != null ? `${r.putts} putts` : "", r.rushed !== "" && r.rushed != null ? `${r.rushed} rushed` : ""].filter(Boolean).map(x => ", " + x).join("")}</span></span></button>`; }).join("")}</div>` : ""}`;
   }
   const num0 = v => Number(v) || 0;
+  // Where the shots go against scratch: one bar per part of the game (estimate from scorecard stats).
+  function sgHTML() {
+    const sl = P.strokesLost(S, 5);
+    if (!sl) return `<div class="card"><h3>Where the shots go</h3><p class="small">Log putts with your score and Golf Buddy estimates how many shots each part of your game costs against scratch.</p></div>`;
+    const rows = ["tee", "approach", "short", "putting", "penalties"].map(k => [k, sl[k]]);
+    const max = Math.max(1, ...rows.map(r => Math.abs(r[1])));
+    return `<div class="card"><h3>Where the shots go</h3>
+      <p class="small">Estimated shots lost against scratch per round, last ${sl.count} round${sl.count === 1 ? "" : "s"}. Total ${sl.total > 0 ? "+" : ""}${sl.total}.</p>
+      <div class="sg" role="img" aria-label="${rows.map(([k, v]) => `${P.SG_LABEL[k]} ${v}`).join(", ")}">
+        ${rows.map(([k, v]) => `<div class="sg-row"><span>${esc(P.SG_LABEL[k])}</span><span class="sg-bar"><i data-neg="${v < 0}" data-w="${Math.round(Math.abs(v) / max * 100)}"></i></span><b>${v > 0 ? "+" : ""}${v}</b></div>`).join("")}
+      </div>
+      <p class="small muted">Positive means shots lost, negative means shots gained. Putting and penalties come straight from your scorecard; the rest of the gap is shared between long game and short game by how far your greens and up-and-downs trail scratch, so it's an estimate${sl.partial ? ". Add greens and up-and-downs to your rounds for a better split" : ""}. Shot-by-shot strokes gained (Mark Broadie's method) needs every shot's position, which a scorecard doesn't have.</p></div>`;
+  }
   function bindRounds() {
+    $$(".sg-bar i").forEach(i => { i.style.width = i.dataset.w + "%"; });
     $("#newRound").onclick = () => { editing = "new"; renderPlay(); };
     $$(".round-row").forEach(b => b.onclick = () => { editing = b.dataset.rid; renderPlay(); });
   }
@@ -1274,7 +1289,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.11, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.12, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

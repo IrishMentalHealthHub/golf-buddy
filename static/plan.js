@@ -679,6 +679,11 @@
   function roundFocus(s) {
     const st = roundStats(s, 5);
     if (st.count < 3) return null;
+    const sl = strokesLost(s, 5);
+    if (sl && sl.count >= 3) {
+      const cats = ["tee", "approach", "short", "putting", "penalties"].map(k => [k, sl[k]]).sort((x, y) => y[1] - x[1]);
+      if (cats[0][1] >= 0.5) return { stat: cats[0][0], sg: true, lost: cats[0][1], area: SG_AREA[cats[0][0]] };
+    }
     let best = null;
     for (const [k, b] of Object.entries(G.ROUND_BENCH)) {
       const v = st.avg[k];
@@ -723,6 +728,37 @@
     const i = sorted.indexOf(best);
     return { club: best.club, carry: best.carry, short: !reach, down: sorted[i - 1] || null, up: sorted[i + 1] || null };
   }
+
+
+  // ---------- strokes lost against scratch (estimate) ----------
+  // Uses only scorecard stats, so it's an estimate. The parts add up exactly to your score against scratch (par):
+  // putting = your putts − scratch putts; penalties = one shot each; the rest is split between long game and short game
+  // by how far your greens and up-and-down rates trail scratch (long game split again into tee and approach).
+  function strokesLost(s, n = 5) {
+    const B = G.ROUND_BENCH;
+    const rs = roundList(s).map(roundNumbers).filter(r => r.vsPar != null && r.putts != null).slice(0, n);
+    if (!rs.length) return null;
+    const avg = k => { const v = rs.map(r => r[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const total = avg("vsPar"), putts = avg("putts");
+    const putting = putts - B.putts.scratch;
+    const penalties = avg("pen") || 0;
+    const rest = total - putting - penalties;
+    const gir = avg("gir"), upd = avg("upd"), fir = avg("fir");
+    const gLong = gir == null ? null : Math.max(0, (B.gir.scratch - gir) / B.gir.scratch);
+    const gShort = upd == null ? null : Math.max(0, (B.upd.scratch - upd) / B.upd.scratch);
+    let longShare = 0.5;
+    if (gLong != null && gShort != null && gLong + gShort > 0) longShare = gLong / (gLong + gShort);
+    else if (gLong != null && gShort == null) longShare = 1;
+    else if (gShort != null && gLong == null) longShare = 0;
+    const long = rest * longShare, short = rest - long;
+    const gTee = fir == null ? 0 : Math.max(0, (B.fir.scratch - fir) / B.fir.scratch);
+    const teeShare = gLong == null ? 0.5 : (gTee + gLong > 0 ? gTee / (gTee + gLong) : 0.5);
+    const r1 = x => Math.round(x * 10) / 10;
+    return { count: rs.length, total: r1(total), putting: r1(putting), penalties: r1(penalties), short: r1(short),
+      tee: r1(long * teeShare), approach: r1(long * (1 - teeShare)), partial: gir == null || upd == null };
+  }
+  const SG_LABEL = { tee: "Off the tee", approach: "Approach shots", short: "Short game", putting: "Putting", penalties: "Penalties" };
+  const SG_AREA = { tee: "long", approach: "irons", short: "short", putting: "putting", penalties: "course" };
 
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
@@ -784,7 +820,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

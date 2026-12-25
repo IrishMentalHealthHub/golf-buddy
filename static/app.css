@@ -390,3 +390,11 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .ycard .gap span { display: block; font-size: 12.5px; font-weight: 600; }
 .ycard .gap[data-flag="wide"] span, .ycard .gap[data-flag="overlap"] span { color: var(--pencil); }
 .ycard .gap[data-flag="tight"] span { color: #7a4b08; }
+
+/* ---------- where the shots go (v0.12) ---------- */
+.sg { margin: 8px 0; }
+.sg-row { display: grid; grid-template-columns: 110px 1fr 44px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--rule-soft); font-size: 14.5px; }
+.sg-bar { height: 14px; background: var(--paper2); border-radius: 4px; overflow: hidden; }
+.sg-bar i { display: block; height: 100%; background: var(--pencil); border-radius: 0 4px 4px 0; }
+.sg-bar i[data-neg="true"] { background: var(--data); }
+.sg-row b { text-align: right; font: 800 17px var(--cond); font-variation-settings: "wdth" 72; }
