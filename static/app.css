@@ -327,3 +327,14 @@ a { color: var(--green); text-underline-offset: 2px; }
 .br-bar i { display: block; height: 100%; width: 0; background: var(--data); transition: width .2s linear; }
 @media (prefers-reduced-motion: reduce) { .br-bar i { transition: none; } }
 .src a { color: var(--ink3); }
+
+/* ---------- tournaments (v0.6) ---------- */
+.event-card { border-color: var(--green); box-shadow: inset 5px 0 0 var(--flag); }
+.event-card h3 { color: var(--green); }
+.ev-row .rr-score b { font-size: 26px; }
+fieldset.opt-list { border: 0; padding: 0; margin: 0 0 12px; }
+fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
+.opt-radio { display: grid; grid-template-columns: 26px 1fr; gap: 6px; align-items: start; padding: 10px 2px; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.opt-radio input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--green); }
+.opt-radio b { display: block; }
+.opt-radio span span { display: block; font-size: 13.5px; color: var(--ink2); }

@@ -99,7 +99,7 @@
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
     const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
     const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
-    el.innerHTML = head + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
+    el.innerHTML = head + eventBanner(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
   }
 
   // ---- scorecard pieces ----
@@ -255,7 +255,7 @@
       return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
         <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
-          <span>${esc(rosterWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
+          <span>${esc(eventWord(d))}${esc(rosterWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
@@ -393,11 +393,14 @@
     el.innerHTML = `<h2 class="view-title">Play</h2>
       <div class="seg" role="tablist">
         <button type="button" role="tab" data-pt="rounds" aria-pressed="${playTab === "rounds"}">Rounds</button>
+        <button type="button" role="tab" data-pt="events" aria-pressed="${playTab === "events"}">Events</button>
         <button type="button" role="tab" data-pt="mental" aria-pressed="${playTab === "mental"}">Mental</button>
       </div>
-      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : mentalHTML()}`;
+      ${playTab === "rounds" ? (editing ? roundFormHTML() : roundsHTML()) : playTab === "events" ? (editing ? eventFormHTML() : eventsHTML()) : mentalHTML()}`;
     $$("[data-pt]").forEach(b => b.onclick = () => { playTab = b.dataset.pt; editing = null; renderPlay(); });
-    if (playTab === "rounds") editing ? bindRoundForm() : bindRounds(); else bindMental();
+    if (playTab === "rounds") editing ? bindRoundForm() : bindRounds();
+    else if (playTab === "events") editing ? bindEventForm() : bindEvents();
+    else bindMental();
   }
 
   // ---------- rounds list ----------
@@ -491,6 +494,83 @@
     $("#rf-holes").onchange = e => { const p = $("#rf-par"), fo = form.querySelector("[name=firOf]");
       if (e.target.value === "9") { if (p.value === "72") p.value = 36; if (fo.value === "14") fo.value = 7; }
       else { if (p.value === "36") p.value = 72; if (fo.value === "7") fo.value = 14; } };
+  }
+
+
+  // ---------- tournaments ----------
+  function eventWord(date) {
+    const c = P.eventContext(S, date);
+    if (!c) return "";
+    return c.kind === "event" ? `${c.ev.name}. ` : c.kind === "prep" ? "Event prep. " : c.kind === "taper" ? "Taper. " : "";
+  }
+  function eventBanner(sess) {
+    const c = sess.event || sess.taper;
+    if (!c) return "";
+    const e = c.ev, T = G.TAPER[e.priority];
+    const where = e.course ? ` at ${esc(e.course)}` : "";
+    if (c.kind === "event") return `<div class="card event-card"><h3>${esc(e.name)}${where}</h3><p>${e.days > 1 ? `Round ${c.dayNo} of ${e.days}. ` : ""}Same routine as every shot in practice. Think Box, Play Box, and the reset after a bad shot.</p>${c.warn ? `<p class="form-err">${esc(c.warn)} Change the day or the event if that's wrong.</p>` : ""}</div>`;
+    if (c.kind === "prep") return `<div class="card event-card"><h3>${esc(e.name)} tomorrow</h3><p>No gym, no speed work, nothing new. Learn the course, get the feel of the greens, and get to bed early.</p></div>`;
+    if (c.kind === "after") return `<div class="card event-card"><h3>Recovery day</h3><p>${esc(e.name)} is done. Log your rounds in Play, Rounds if you haven't, then take it easy: no gym or speed work today.</p></div>`;
+    return `<div class="card event-card"><h3>${esc(e.name)} in ${c.daysTo} days</h3><p>${esc(T.label)}: taper ${c.factor <= 0.5 ? "final week" : "week one"}. Practice time is cut to about ${Math.round(c.factor * 100)}%, but speed work and intensity stay the same.</p></div>`;
+  }
+  function eventsHTML() {
+    const list = P.eventList(S), today = todayISO();
+    const up = list.filter(e => P.addDays(e.date, e.days - 1) >= today), past = list.filter(e => P.addDays(e.date, e.days - 1) < today).reverse();
+    const row = e => { const to = P.diffDays(today, e.date);
+      return `<button type="button" class="round-row ev-row" data-eid="${esc(e.id)}"><span class="rr-score"><b>${to > 0 ? to : to === 0 ? "Today" : "✓"}</b><em>${to > 0 ? (to === 1 ? "day" : "days") : ""}</em></span>
+        <span class="rr-info"><b>${esc(e.name)}</b><span>${esc(fmt(e.date, { weekday: "short", day: "numeric", month: "short" }))}${e.days > 1 ? `, ${e.days} days` : ""}${e.course ? `, ${esc(e.course)}` : ""}. ${esc(G.TAPER[e.priority].label)}</span></span></button>`; };
+    return `<button type="button" class="primary wide" id="newEvent">Add a tournament</button>
+      ${up.length ? `<h3 class="sec-title">Coming up</h3><div class="sheet-blocks">${up.map(row).join("")}</div>`
+        : `<div class="card"><h3>No tournaments yet</h3><p>Add a competition and the plan works back from it: a taper for big events, a prep day before, the tournament days, then a recovery day.</p></div>`}
+      <div class="card"><h3>How the taper works</h3>
+        ${["A", "B", "C"].map(k => `<div class="goal"><b>${esc(G.TAPER[k].label)}</b><span>${esc(G.TAPER[k].note)}</span></div>`).join("")}
+        <p class="small muted src">${srcLinks(G.TAPER.src)}</p></div>
+      ${past.length ? `<h3 class="sec-title">Past events</h3><div class="sheet-blocks">${past.map(row).join("")}</div>` : ""}`;
+  }
+  function bindEvents() {
+    $("#newEvent").onclick = () => { editing = "new"; renderPlay(); };
+    $$(".ev-row").forEach(b => b.onclick = () => { editing = b.dataset.eid; renderPlay(); });
+  }
+  function eventFormHTML() {
+    const e = editing === "new" ? { days: 1, priority: "B" } : (S.events[editing] || {});
+    return `<form class="card round-form" id="eventForm" novalidate>
+      <h3>${editing === "new" ? "Add a tournament" : "Edit tournament"}</h3>
+      <div class="field"><label for="ef-name">Name</label><input id="ef-name" name="name" type="text" maxlength="60" required autocomplete="off" value="${esc(e.name || "")}" placeholder="Club championship"></div>
+      <div class="field"><label for="ef-course">Course</label><input id="ef-course" name="course" type="text" maxlength="60" autocomplete="off" value="${esc(e.course || "")}"></div>
+      <div class="grid2">
+        <div class="field"><label for="ef-date">First day</label><input id="ef-date" name="date" type="date" required value="${esc(e.date || "")}"></div>
+        <div class="field"><label for="ef-days">Days</label><select id="ef-days" name="days">${[1, 2, 3, 4].map(n => `<option value="${n}" ${Number(e.days) === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      </div>
+      <fieldset class="field opt-list" id="ef-pri"><legend class="small">How big is it?</legend>
+        ${["A", "B", "C"].map(k => `<label class="opt-radio"><input type="radio" name="priority" value="${k}" ${e.priority === k ? "checked" : ""}><span><b>${esc(G.TAPER[k].label)}</b><span>${esc(G.TAPER[k].note)}</span></span></label>`).join("")}
+      </fieldset>
+      <p class="form-err" id="efErr" role="alert" hidden></p>
+      <div class="sheet-acts"><button type="button" class="ghost" id="efCancel">Cancel</button><button type="submit" class="primary">Save tournament</button></div>
+      ${editing !== "new" ? `<button type="button" class="link-btn danger" id="efDelete">Delete tournament</button>` : ""}
+    </form>`;
+  }
+  function bindEventForm() {
+    const form = $("#eventForm");
+    $("#efCancel").onclick = () => { editing = null; renderPlay(); };
+    if ($("#efDelete")) $("#efDelete").onclick = () => {
+      if (!confirm("Delete this tournament? The taper comes off your plan.")) return;
+      S.events[editing] = { t: now(S.events[editing]), deleted: true };
+      editing = null; commit(); toast("Tournament deleted");
+    };
+    form.onsubmit = ev => {
+      ev.preventDefault();
+      const d = Object.fromEntries(new FormData(form).entries());
+      const err = $("#efErr"), bad = m => { err.textContent = m; err.hidden = false; };
+      if (!d.name.trim()) return bad("Give the tournament a name.");
+      if (!d.date) return bad("Add the first day.");
+      const id = editing === "new" ? "e" + Date.now().toString(36) : editing;
+      S.events[id] = { t: now(S.events[id]), name: d.name.trim(), course: d.course.trim(), date: d.date, days: Number(d.days) || 1, priority: d.priority || "B" };
+      const wasNew = editing === "new";
+      editing = null;
+      commit();
+      const T = G.TAPER[S.events[id].priority];
+      toast(wasNew ? (T.days ? `Saved. Your taper starts ${fmt(P.addDays(d.date, -T.days), { weekday: "short", day: "numeric", month: "short" })}.` : "Saved. Prep day is the day before.") : "Tournament updated");
+    };
   }
 
   // ---------- mental ----------
@@ -824,7 +904,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.5, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.6, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

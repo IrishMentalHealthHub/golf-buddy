@@ -55,7 +55,8 @@
       logs: {},      // "date|drillId" -> {done, score, note, t}
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
       rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
-      mental: { t: 0, think: "", play: "", memory: "" },  // your own routine cues
+      mental: { t: 0, think: "", play: "", memory: "" },
+      events: {},    // id -> {t, name, course, date (first day), days 1-4, priority A|B|C, deleted}  // your own routine cues
       roster: null,  // Roster Buddy link: {t, origin, id, key, from, to, days{date: LD|N|AL|SD|SICK|REST}, times{date: [start, end]}, updatedAt}
     };
   }
@@ -69,7 +70,7 @@
     out.profile.equipment.clubs = { ...b.profile.equipment.clubs, ...(((s.profile || {}).equipment || {}).clubs || {}) };
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
-    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
     out.mental = { ...b.mental, ...((s.mental && typeof s.mental === "object") ? s.mental : {}) };
     out.roster = normRoster(s.roster);
     return out;
@@ -91,6 +92,7 @@
       logs: mergeMap(a.logs, b.logs),
       blocks: mergeMap(a.blocks, b.blocks),
       rounds: mergeMap(a.rounds, b.rounds),
+      events: mergeMap(a.events, b.events),
       mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
     };
@@ -98,7 +100,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events)]);
   }
 
 
@@ -338,8 +340,72 @@
   const NAMES = { wedges: "Wedges", irons: "Irons", long: "Long game", strike: "Strike + low point", putting: "Putting", short: "Chipping & pitching" };
   const WHERE = { strike: "range", putting: "green", short: null, wedges: "range", irons: "range", long: "range" };
 
+  // ---------- tournaments ----------
+  function eventList(s) {
+    return Object.entries(s.events || {}).filter(([, e]) => e && !e.deleted && e.date && e.name)
+      .map(([id, e]) => ({ id, ...e, days: Math.min(4, Math.max(1, Number(e.days) || 1)), priority: G.TAPER[e.priority] ? e.priority : "B" }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+  const eventEnd = e => addDays(e.date, e.days - 1);
+  // What a date means for tournaments: an event day, the prep day, a taper day, or the day after.
+  function eventContext(s, date) {
+    const list = eventList(s);
+    for (const e of list) if (date >= e.date && date <= eventEnd(e)) return { kind: "event", ev: e, dayNo: diffDays(e.date, date) + 1 };
+    for (const e of list) if (addDays(e.date, -1) === date) return { kind: "prep", ev: e, daysTo: 1 };
+    for (const e of list) {
+      const T = G.TAPER[e.priority], to = diffDays(date, e.date);
+      if (to >= 2 && to <= T.days) {
+        let factor = 1;   // steps run from furthest out to closest: [[8, 0.75], [2, 0.5]] = days 8-14 at 75%, days 2-7 at 50%
+        for (const [from, f] of T.steps) if (to >= from) { factor = f; break; }
+        if (factor < 1) return { kind: "taper", ev: e, daysTo: to, factor };
+      }
+    }
+    for (const e of list) if (addDays(eventEnd(e), 1) === date) return { kind: "after", ev: e };
+    return null;
+  }
+  function nextEvent(s, date) { return eventList(s).find(e => eventEnd(e) >= date) || null; }
+
+  const GOLF_AREAS = ["strike", "putting", "short", "wedges", "irons", "long", "course"];
   function session(s, date) {
     s = normState(s);
+    const sess = buildSession(s, date);
+    if (sess.preStart) return sess;
+    const ctx = eventContext(s, date);
+    if (!ctx) return sess;
+    const e = ctx.ev, T = G.TAPER[e.priority];
+    if (ctx.kind === "event") {
+      // Night shift on a tournament day still gets the tournament plan, with a warning.
+      const blocks = [
+        B("ev-warm", "mental", "Warm-up", 60, ["warmup"], { note: "Arrive about an hour early." }),
+        B("ev-play", "course", e.days > 1 ? `Round ${ctx.dayNo} of ${e.days}` : "Tournament round", 240, ["ev-round"]),
+        B("ev-after", "mental", "After the round", 10, ["reflect"], { note: "Log the round in Play, Rounds. If you play again tomorrow, 10–15 minutes of putting at most, then rest." }),
+      ];
+      return finish({ ...sess, title: `Tournament · ${e.name}`, blocks, event: { ...ctx, warn: sess.type === "night" || sess.type === "work" ? "Your roster has you working today." : "" } });
+    }
+    if (ctx.kind === "prep") {
+      const light = sess.type === "work" || sess.type === "night";
+      const blocks = light
+        ? [B("pr-putt", "putting", "Putting feel", 15, ["feel-short"]), B("pr-img", "mental", "See the first tee shot", 10, ["imagery"])]
+        : [B("pr-course", "course", "Practice round or course walk", 120, ["prac-round"], { note: "Not on site? Walk through the course on a map and plan each tee shot." }),
+           B("pr-feel", "short", "Feel session", 30, ["feel-short"]),
+           B("pr-mob", "mobility", "Mobility", 10, ["k-flow"]),
+           B("pr-img", "mental", "Imagery", 10, ["imagery"])];
+      return finish({ ...sess, title: `Tournament prep · ${e.name} tomorrow`, blocks, event: ctx });
+    }
+    if (ctx.kind === "after") {
+      const blocks = sess.blocks.filter(b => !["gym", "home", "speed"].includes(b.area)).map(b => GOLF_AREAS.includes(b.area) ? { ...b, mins: Math.max(10, Math.round(b.mins * 0.5)) } : b);
+      return finish({ ...sess, title: "Recovery day after the event", blocks, event: ctx });
+    }
+    // Taper: less volume, same intensity and frequency (speed work stays as it is).
+    const blocks = sess.blocks.map(b => {
+      if (GOLF_AREAS.includes(b.area)) return { ...b, mins: Math.max(10, Math.round(b.mins * ctx.factor)) };
+      if (b.area === "gym" || b.area === "home") return { ...b, mins: Math.max(15, Math.round(b.mins * ctx.factor)), dose: `Taper: same weights and speed as last week, about ${Math.round((1 - ctx.factor) * 100)}% fewer sets` };
+      return b;
+    });
+    return finish({ ...sess, blocks, taper: { ...ctx, label: T.label } });
+  }
+
+  function buildSession(s, date) {
     const pd = progDay(s, date);
     const type = dayType(s, date);
     if (!s.profile.start || pd < 0) return { preStart: true, date, type, blocks: [] };
@@ -633,7 +699,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;

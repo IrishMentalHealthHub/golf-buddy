@@ -2,6 +2,18 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.6.0: tournaments, peaking and tapering
+
+- Play, Events: add a tournament (name, course, first day, 1–4 days, and how big it is).
+- Main event: two-week taper (practice volume to about 75%, then about 50% in the final week). Important: one-week taper at
+  about 60%. Club competition: no taper. Intensity and speed work stay the same; gym keeps the same weights with fewer sets.
+  Based on Bosquet et al. 2007 and Wang et al. 2023.
+- Day before: prep session (practice round or course walk, feel session, mobility, imagery; no gym or speed). On a work or
+  night day it's 15 minutes of putting feel plus imagery.
+- Tournament days: warm-up, the round, and a reminder to log it. Warns if your roster has you working.
+- Day after: recovery (no gym or speed, golf halved).
+- Today shows a banner for taper, prep, tournament and recovery days; Week rows show them too.
+
 ## v0.5.0: rounds and the mental game
 
 - New Play tab with two parts.

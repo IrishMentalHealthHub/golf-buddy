@@ -22,7 +22,7 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # Where Roster Buddy may live: any Render app by default, plus ROSTER_ORIGIN if you host it elsewhere.
 # Golf Buddy only reads Roster Buddy's encrypted shift feed from here; nothing is sent to it.

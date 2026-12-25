@@ -448,3 +448,58 @@ test("mental toolkit and round benchmarks have sources", () => {
   for (const k of ["routine", "reset", "breathing"]) assert.ok(G.MENTAL[k].src.every(x => /^https:\/\//.test(x.url)), k);
   assert.equal(G.MENTAL.routine.boxes.length, 3);
 });
+
+// ---------------------------------------------------------------- Tournaments (v0.6)
+function withEvent(ev) {
+  const s = P.blankState();
+  s.profile.start = "2026-11-02";
+  s.profile.week = Array(7).fill("off");
+  s.events.e1 = { t: 1, ...ev };
+  return P.normState(s);
+}
+const golfMins = sess => sess.blocks.filter(b => ["strike", "putting", "short", "wedges", "irons", "long", "course"].includes(b.area)).reduce((a, b) => a + b.mins, 0);
+
+test("main event: two-week taper, 75% then 50% golf volume, speed kept", () => {
+  const s = withEvent({ name: "Leinster Boys", date: "2027-03-20", days: 2, priority: "A" });
+  const plain = P.normState({ ...s, events: {} });
+  assert.equal(P.eventContext(s, "2027-03-05"), null);                 // 15 days out: normal
+  const c1 = P.eventContext(s, "2027-03-06"), c2 = P.eventContext(s, "2027-03-18");
+  assert.equal(c1.factor, 0.75); assert.equal(c2.factor, 0.5);
+  const a = P.session(s, "2027-03-18"), b = P.session(plain, "2027-03-18");
+  assert.ok(golfMins(a) < golfMins(b));
+  assert.deepEqual(a.blocks.filter(x => x.area === "speed").map(x => x.mins), b.blocks.filter(x => x.area === "speed").map(x => x.mins));
+  const gym = a.blocks.find(x => x.area === "gym" || x.area === "home");
+  if (gym) assert.match(gym.dose, /Taper/);
+});
+
+test("prep day, tournament days and recovery day", () => {
+  const s = withEvent({ name: "Club champs", date: "2027-03-20", days: 2, priority: "C" });
+  assert.equal(P.eventContext(s, "2027-03-10"), null);                 // club competition: no taper
+  const prep = P.session(s, "2027-03-19");
+  assert.equal(prep.event.kind, "prep");
+  assert.ok(!prep.blocks.some(b => ["gym", "home", "speed"].includes(b.area)));
+  const d2 = P.session(s, "2027-03-21");
+  assert.equal(d2.event.kind, "event"); assert.equal(d2.event.dayNo, 2);
+  assert.ok(d2.blocks.some(b => b.drills.includes("ev-round")));
+  const after = P.session(s, "2027-03-22");
+  assert.equal(after.event.kind, "after");
+  assert.ok(!after.blocks.some(b => ["gym", "home", "speed"].includes(b.area)));
+});
+
+test("important event: one-week taper at 60%", () => {
+  const s = withEvent({ name: "Open", date: "2027-03-20", days: 1, priority: "B" });
+  assert.equal(P.eventContext(s, "2027-03-12"), null);
+  assert.equal(P.eventContext(s, "2027-03-13").factor, 0.6);
+  assert.equal(P.eventContext(s, "2027-03-18").factor, 0.6);
+});
+
+test("tournament on a work or night day keeps the plan with a warning; events sync and delete", () => {
+  const s = withEvent({ name: "Open", date: "2027-03-20", days: 1, priority: "B" });
+  s.dayTypes["2027-03-20"] = { v: "night", t: 2 };
+  assert.ok(P.session(s, "2027-03-20").event.warn);
+  const b = P.normState(JSON.parse(JSON.stringify(s)));
+  b.events.e1 = { t: 9, deleted: true };
+  const m = P.normState(P.mergeStates(s, b));
+  assert.equal(P.eventList(m).length, 0);
+  assert.equal(P.eventContext(m, "2027-03-18"), null);
+});

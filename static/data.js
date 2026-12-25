@@ -28,6 +28,8 @@
     balban: { label: "Balban et al. 2023: cyclic sighing (Cell Reports Medicine)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9873947" },
     roundStats: { label: "Golf Monthly: PGA Tour pro vs scratch stats", url: "https://golfmonthly.com/features/pga-tour-pro-vs-scratch-handicap-how-the-stats-compare" },
     scratchStats: { label: "Golf Monthly / Shot Scope: the stats behind a scratch golfer", url: "https://www.golfmonthly.com/features/the-stats-behind-a-scratch-golfer" },
+    bosquet: { label: "Bosquet et al. 2007: tapering meta-analysis", url: "https://pubmed.ncbi.nlm.nih.gov/17762369/" },
+    taper2023: { label: "Wang et al. 2023: tapering meta-analysis (PLOS One)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/" },
     decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
     hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
     callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
@@ -185,6 +187,17 @@
     D({ id: "reflect", name: "Post-round reflection", area: "mental", where: "any", mins: 5, stage: "both",
       how: "Three lines: what went well, what cost shots, how many shots were rushed or played without a plan.",
       score: "Rushed shots", better: "low", src: SRC.collins }),
+
+    D({ id: "ev-round", name: "Tournament round", area: "course", where: "course", mins: 240, stage: "both",
+      how: "Full warm-up, then play with your full Think Box and Play Box on every shot. After a bad shot, use the reset. Log the round in Play, Rounds when you're done.",
+      score: null, src: SRC.vision54 }),
+    D({ id: "prac-round", name: "Practice round or course walk", area: "course", where: "course", mins: 120, stage: "both",
+      how: "Play or walk the course: tee-shot landing areas, the safe miss on each hole, green slopes and where not to short-side yourself. Plan each tee shot with Decade targets and write it down.",
+      score: null, src: SRC.decade }),
+    D({ id: "feel-short", name: "Feel session: chips and putts", area: "short", where: "green", mins: 30, stage: "both",
+      how: "No technique work. A few chips to different pins, then lag putts and short putts until the pace feels right. Finish with 10 short putts holed in a row.",
+      score: null, src: SRC.bosquet }),
+
     D({ id: "warmup", name: "D1 pre-round warm-up", area: "mental", where: "course", mins: 60, stage: "both",
       how: "Arrive about an hour early. Light mobility, wedges up to driver, short putts and long lag putts only, just a handful of drivers.",
       score: null, src: SRC.hjgt }),
@@ -420,6 +433,18 @@
     },
   };
 
+
+  // Tournaments: how much to cut training before each kind of event. Volume drops, intensity and frequency stay.
+  const TAPER = {
+    A: { label: "Main event", days: 14, steps: [[8, 0.75], [2, 0.5]],
+      note: "Two-week taper: volume cut step by step to about half, intensity kept the same. That pattern gave the biggest gains across 27 studies." },
+    B: { label: "Important", days: 7, steps: [[2, 0.6]],
+      note: "One-week step taper: about 40% less volume in the last week, same intensity. Shorter tapers still helped in a 2023 meta-analysis." },
+    C: { label: "Club competition", days: 0, steps: [],
+      note: "No taper: train as normal, with a prep session the day before." },
+    src: [SRC.bosquet, SRC.taper2023],
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -459,7 +484,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
