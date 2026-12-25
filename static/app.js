@@ -8,6 +8,7 @@
   const todayISO = () => P.iso(new Date());
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const fmt = (iso, opts) => P.parse(iso).toLocaleDateString("en-IE", opts || { weekday: "long", day: "numeric", month: "long" });
+  const FLAG = '<svg class="flag" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 4l10 4-10 4z" fill="currentColor"/></svg>';
   const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
   // ======================= state =======================
@@ -59,13 +60,13 @@
     const typeInfo = P.DAY_TYPES[sess.type];
     const head = `
       <div class="day-head">
-        <div class="eyebrow">${esc(sess.preStart ? "Before your start date" : sess.block)}</div>
-        <h2 id="todayTitle">${esc(isToday ? "Today" : fmt(selDate, { weekday: "long" }))} · ${esc(sess.preStart ? "No session" : sess.title)}</h2>
+        <p class="day-when">${esc(isToday ? "Today, " + fmt(selDate, { weekday: "long", day: "numeric", month: "long" }) : fmt(selDate))}</p>
+        <h2 id="todayTitle">${esc(sess.preStart ? "No session yet" : mainTitle(sess.title))}</h2>
+        <p class="day-sub">${esc(sess.preStart ? "Before your start date" : blockLine(sess))}</p>
         <div class="day-nav">
-          <button type="button" class="type-btn" data-act="type">${esc(typeInfo.label)} ▾</button>
-          ${sess.preStart ? "" : `<span class="tag">${sess.mins} min</span>`}
-          ${sess.phase && sess.phase !== "baseline" ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label)}</span>` : ""}
-          ${isToday ? "" : `<button type="button" class="back-today" data-act="today">${esc(fmt(selDate, { day: "numeric", month: "short" }))} · back to today</button>`}
+          <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          ${sess.phase && !["baseline", "off"].includes(sess.phase) ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label.toLowerCase())}</span>` : ""}
+          ${isToday ? "" : `<button type="button" class="back-today" data-act="today">Back to today</button>`}
         </div>
       </div>`;
     if (sess.preStart) {
@@ -84,33 +85,58 @@
             <input type="range" id="ci-${k}" min="0" max="10" step="1" value="${val(k)}" data-ci="${k}"></div>`).join("")}
         </div>
         ${sess.level && sess.level.auto ? `<div class="level" data-k="easy"><b>${esc(sess.level.label)}</b>${esc(sess.level.note)}</div>` : ""}
-        ${lvl && !(sess.level && sess.level.auto) ? `<div class="level" data-k="${lvl.key}"><b>${esc(lvl.label)} · ${P.readiness(c)}/10</b>${esc(lvl.note)}</div>`
+        ${lvl && !(sess.level && sess.level.auto) ? `<div class="level" data-k="${lvl.key}"><b>${esc(lvl.label)}, ${P.readiness(c)} out of 10</b>${esc(lvl.note)}</div>`
         : c ? "" : `<button type="button" class="primary wide" data-act="checkin">Save check-in</button>`}
       </div>`;
     const carry = isToday ? P.carryOvers(S, selDate) : [];
     const carryHTML = carry.length ? `
       <div class="card carry"><h3>Carried over</h3><p>Key work missed recently. Fit it in today if you can.</p>
-      <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b> · ${esc(fmt(x.date, { weekday: "short" }))} (${esc(P.REASONS[x.reason])})
+      <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b>, ${esc(fmt(x.date, { weekday: "long" }))} (${esc(P.REASONS[x.reason].toLowerCase())})
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
     const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
     const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
-    el.innerHTML = head + checkin + carryHTML + blocks + footer;
+    el.innerHTML = head + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
+  }
+
+  // ---- scorecard pieces ----
+  const SHORT = { mobility: "Mob", speed: "Speed", strike: "Strike", putting: "Putt", short: "Chip", wedges: "Wedge", irons: "Irons", long: "Long", mental: "Mind", gym: "Gym", home: "Home", test: "Tests", course: "Round", sequencing: "Move" };
+  function mainTitle(t) {
+    const parts = String(t).split(" · ");
+    const x = parts.length > 1 ? parts.slice(1).join(", ") : parts[0];
+    return x.charAt(0).toUpperCase() + x.slice(1);
+  }
+  function blockLine(sess) {
+    if (sess.week === 0) return `Baseline week, day ${P.progDay(S, sess.date) + 1} of 7`;
+    if (sess.blockNo === 9) return `Year-end break, week ${sess.weekInBlock} of 3`;
+    const B = G.BLOCKS[sess.blockNo];
+    if (!B) return sess.block;
+    return P.isTestWeek(sess.week) ? `Block ${sess.blockNo}: ${B.name}. Testing and deload week` : `Block ${sess.blockNo}: ${B.name}. Week ${sess.weekInBlock} of 6`;
+  }
+  function cardStrip(sess) {
+    if (!sess.blocks.length) return "";
+    const st = sess.blocks.map(b => P.blockStatus(S, selDate, b));
+    const done = st.filter(x => x === "done").length;
+    const cells = sess.blocks.map((b, i) => `<button type="button" class="hole" data-act="jump" data-block="${esc(b.id)}" data-st="${st[i] || ""}" aria-label="${esc(b.title)}, ${b.mins} minutes${st[i] ? ", " + st[i] : ""}">
+        <span class="hole-n">${esc(SHORT[b.area] || b.area)}</span><span class="hole-s">${st[i] === "done" ? FLAG : st[i] === "missed" ? "✕" : b.mins}</span></button>`).join("");
+    return `<div class="card-strip" role="group" aria-label="Today's session, ${done} of ${sess.blocks.length} blocks done">
+      <div class="holes">${cells}<div class="hole total"><span class="hole-n">Total</span><span class="hole-s">${sess.mins}</span></div></div>
+      <p class="strip-foot"><span>${done} of ${sess.blocks.length} done</span><span>minutes per block</span></p></div>`;
   }
 
   function blockHTML(blk) {
     const st = P.blockStatus(S, selDate, blk);
     const rec = S.blocks[P.blockKey(selDate, blk.id)];
-    const stTag = st ? `<span class="status ${st}">${{ done: "Done", partial: "Partly done", missed: "Missed" }[st]}${rec && rec.reason ? " · " + esc(P.REASONS[rec.reason]) : ""}</span>` : "";
+    const stTag = st ? `<span class="status ${st}">${{ done: "Done", partial: "Partly done", missed: "Missed" }[st]}${rec && rec.reason ? ": " + esc(P.REASONS[rec.reason].toLowerCase()) : ""}</span>` : "";
     const drills = blk.drills.map(id => {
       const d = P.byId[id]; if (!d) return "";
       const lg = S.logs[P.logKey(selDate, id)] || {};
       return `<li class="drill" data-done="${!!lg.done}">
         <button type="button" class="check" aria-pressed="${!!lg.done}" aria-label="Done: ${esc(d.name)}" data-act="tick" data-drill="${id}" data-block="${esc(blk.id)}">${TICK}</button>
-        <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? " · " + esc(d.score) : ""}</span></button>
+        <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? `. Score: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</span></button>
         ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
       </li>`;
     }).join("");
-    return `<article class="block" data-st="${st || ""}">
+    return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
       <div class="block-head">
         <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
         <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}</div>
@@ -130,7 +156,7 @@
     const l = P.areaLevel(P.levels(S), area);
     if (l == null) return "";
     const how = l < 2 ? "build" : l < 3 ? "transfer" : l < 4 ? "pressure" : "maintain";
-    return `<span class="tag green">Level ${l} · ${how}</span>`;
+    return `<span class="tag green">Level ${l}, ${how}</span>`;
   }
   function findBlock(date, id) { return P.session(S, date).blocks.find(x => x.id === id); }
 
@@ -138,6 +164,7 @@
     const t = e.target.closest("[data-act]"); if (!t) return;
     const act = t.dataset.act;
     if (act === "type") return openType(selDate);
+    if (act === "jump") { const el2 = document.getElementById("blk-" + t.dataset.block); if (el2) el2.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
     if (act === "today") { selDate = todayISO(); return render(); }
     if (act === "drill") return openDrill(t.dataset.drill);
     if (act === "checkin") return saveCheckin();
@@ -185,13 +212,13 @@
   // ---- onboarding ----
   function onboardingHTML() {
     const t = todayISO();
-    return `<div class="day-head"><div class="eyebrow">Golf Buddy · D1 + tour pro programme</div><h2 id="todayTitle">Let's set up your programme</h2></div>
+    return `<div class="day-head"><p class="day-when">D1 + tour pro programme</p><h2 id="todayTitle">Let's set up your programme</h2></div>
       <div class="card"><h3>How it works</h3>
         <p>The coach sets the plan. Every day you get a set session built around your day: gym, range, short game, putting, mental. You attack it, tick it off, and anything you miss gets a reason so the plan can react.</p>
         <p>Week one is a <b>baseline week</b> of tests. Then Block 1 rebuilds strike and putting while the gym restarts gently.</p></div>
-      <div class="card"><h3>1 · Start date</h3>
+      <div class="card"><h3>Start date</h3>
         <div class="field"><label for="obStart">Programme starts</label><input type="date" id="obStart" value="${t}"></div></div>
-      <div class="card"><h3>2 · Your usual week</h3>
+      <div class="card"><h3>Your usual week</h3>
         <p>Until Roster Buddy is linked (next update), pick what a normal week looks like. You can change any single day later.</p>
         ${patternHTML("ob")}</div>
       <button type="button" class="primary wide" id="obGo">Start my programme</button>`;
@@ -223,11 +250,16 @@
       const misses = sess.blocks.filter(bk => (S.blocks[P.blockKey(d, bk.id)] || {}).status === "missed").length;
       return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
-        <div class="day-info"><b>${esc(sess.preStart ? "Before start" : sess.title)}</b>
-          <span>${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : ` · ${sess.mins} min · ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? ` · ${misses} missed` : ""}</span></div>
+        <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
+          <span>${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
+    const grid = `<div class="week-card" role="table" aria-label="Week at a glance">
+      <div class="wk-row wk-head" role="row">${[...Array(7)].map((_, i) => `<span role="columnheader">${esc(fmt(P.addDays(start, i), { weekday: "narrow" }))}</span>`).join("")}</div>
+      <div class="wk-row" role="row">${[...Array(7)].map((_, i) => { const d = P.addDays(start, i), st = P.dayStatus(S, d), sess = P.session(S, d);
+        return `<button type="button" role="cell" class="wk-cell" data-date="${d}" data-st="${st || ""}" data-today="${d === todayISO()}" aria-label="${esc(fmt(d))}: ${esc(sess.preStart ? "before start" : mainTitle(sess.title))}${st ? ", " + st : ""}">
+          <b>${P.parse(d).getDate()}</b><span>${st === "done" ? FLAG : st === "missed" ? "✕" : st === "partial" ? "½" : esc(P.DAY_TYPES[sess.type].short)}</span></button>`; }).join("")}</div></div>`;
     let cover = "";
     const bNo = P.blockOf(w), testWk = P.isTestWeek(w);
     if (testWk) cover = `<div class="card"><h3>Testing + deload week</h3><p>Tests are spread over the week and the gym is lighter: same sessions, half the sets. Your results set your levels for the next block.</p></div>`;
@@ -238,24 +270,24 @@
       const cv = P.coverage(S, start);
       const core = ["strike", "putting", "short", "gym"];
       cover = `<div class="card"><h3>This week's coverage</h3><p>D1 rule: strike, putting, short game and gym each at least 3 times a week.</p>
-        <div class="cover">${core.map(a => `<div data-low="${(cv[a] || 0) < 3}"><span>${esc(G.AREAS[a])}</span><b>${cv[a] || 0}×</b></div>`).join("")}
-        ${Object.keys(cv).filter(a => !core.includes(a)).map(a => `<div><span>${esc(G.AREAS[a] || a)}</span><b>${cv[a]}×</b></div>`).join("")}</div></div>`;
+        <div class="cover">${core.map(a => `<div data-low="${(cv[a] || 0) < 3}"><span>${esc(G.AREAS[a])}</span><b>${cv[a] || 0}</b></div>`).join("")}
+        ${Object.keys(cv).filter(a => !core.includes(a)).map(a => `<div><span>${esc(G.AREAS[a] || a)}</span><b>${cv[a]}</b></div>`).join("")}</div></div>`;
     }
     const pct = P.completion(S, todayISO());
     el.innerHTML = `<h2 class="view-title">Week</h2>
       <div class="week-nav">
         <button type="button" data-wk="-1" aria-label="Previous week"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <div><b>${esc(P.blockName(w))}</b><span class="small muted">${esc(fmt(start, { day: "numeric", month: "short" }))} – ${esc(fmt(P.addDays(start, 6), { day: "numeric", month: "short" }))}</span></div>
+        <div><b>${esc(w <= 0 ? P.blockName(w) : bNo === 9 ? "Year-end break" : `Block ${bNo}: ${G.BLOCKS[bNo].name}`)}</b><span class="small muted">${esc(w > 0 && bNo !== 9 ? (testWk ? "Testing week, " : `Week ${P.weekInBlock(w)} of 6, `) : "")}${esc(fmt(start, { day: "numeric", month: "short" }))} – ${esc(fmt(P.addDays(start, 6), { day: "numeric", month: "short" }))}</span></div>
         <button type="button" data-wk="1" aria-label="Next week"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
-      ${rows}${cover}${restNote}
+      ${grid}${rows}${cover}${restNote}
       ${pct != null ? `<div class="card"><h3>Last 4 weeks</h3><p>${pct}% of planned blocks done.</p></div>` : ""}
       <p class="small muted">Tap a day to open it. Change a day's type there (e.g. a work day becomes a day off).</p>`;
   }
   $("#view-week").addEventListener("click", e => {
     const wk = e.target.closest("[data-wk]");
     if (wk) { weekOffset += +wk.dataset.wk; return renderWeek(); }
-    const row = e.target.closest(".day-row");
+    const row = e.target.closest(".day-row, .wk-cell");
     if (row) { selDate = row.dataset.date; show("today"); }
   });
 
@@ -268,7 +300,7 @@
     const groups = {};
     list.forEach(d => (groups[d.area] = groups[d.area] || []).push(d));
     $("#libList").innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([a, ds]) => `<div class="lib-group"><h3>${esc(G.AREAS[a])}</h3>
-      ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min · ${esc(d.src.label)}${d.pillar ? " · " + esc(d.pillar) : ""}</span></button>`).join("")}</div>`).join("")
+      ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min, ${esc(d.src.label)}${d.pillar ? `. Kiran pillar: ${esc(d.pillar.toLowerCase())}` : ""}</span></button>`).join("")}</div>`).join("")
       : `<p class="muted">No drills match that.</p>`;
   }
   $("#libSearch").addEventListener("input", e => { libQuery = e.target.value; renderLibrary(); });
@@ -282,8 +314,8 @@
     $("#drillBody").innerHTML = `
       <div class="block-meta"><span class="tag">${esc(G.AREAS[d.area])}</span><span class="tag">${d.mins} min</span>${d.pillar ? `<span class="tag gold">Kiran pillar: ${esc(d.pillar)}</span>` : ""}</div>
       <div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>
-      ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)} · ${d.better === "low" ? "lower is better" : "higher is better"}</p></div>` : ""}
-      ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(" · ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
+      ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)}. ${d.better === "low" ? "Lower is better" : "Higher is better"}</p></div>` : ""}
+      ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(", ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
       ${hist.length ? `<div class="drill-sec"><h4>Your scores</h4><div class="hist">${hist.slice(-12).map(h => `<span>${esc(fmt(h.date, { day: "numeric", month: "short" }))}: ${esc(h.score)}</span>`).join("")}</div></div>` : ""}
       <div class="drill-sec"><h4>Source</h4><p><a href="${esc(d.src.url)}" target="_blank" rel="noopener noreferrer">${esc(d.src.label)}</a></p></div>
       ${d.video ? `<div class="drill-sec"><h4>Video</h4><p><a href="${esc(d.video)}" target="_blank" rel="noopener noreferrer">Watch on Kiran Mistry's YouTube</a></p></div>` : ""}`;
@@ -365,7 +397,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.2 · Full-year programme. Next: Roster Buddy link and smart re-planning.</p>`;
+      <p class="small muted">Golf Buddy v0.2.1, full-year programme. Next: Roster Buddy link and smart re-planning.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -379,7 +411,7 @@
   function levelsHTML() {
     const lv = P.levels(S);
     return `<div class="card"><h3>Your levels</h3><p>Set from testing-week results. One pass moves you up; you only drop after failing your level twice running.</p>
-      ${G.LEVELS.map(L => { const x = lv[L.area]; return `<div class="goal"><b>${esc(L.label)} · ${x.level == null ? "not tested yet" : "Level " + x.level}</b>
+      ${G.LEVELS.map(L => { const x = lv[L.area]; return `<div class="goal"><b>${esc(L.label)}: ${x.level == null ? "not tested yet" : "Level " + x.level}</b>
         <span>${x.last ? `Last: ${esc(x.last.score)} (${esc(fmt(x.last.date, { day: "numeric", month: "short" }))})` : esc(P.byId[L.test].name)}</span>
         <em>${x.next == null ? "Top level: maintain" : `Next: ${L.better === "low" ? "≤" : "≥"}${x.next} on ${esc(P.byId[L.test].name)}`}</em></div>`; }).join("")}</div>`;
   }
@@ -387,7 +419,7 @@
     if (!S.profile.start) return "";
     const w = Math.max(0, P.weekIndex(S, todayISO())), cur = P.blockOf(w);
     return `<div class="card"><h3>Your year</h3><p>Baseline week, then eight 6-week blocks (week 6 is testing + deload), then 3 weeks off golf.</p>
-      ${Object.entries(G.BLOCKS).map(([n, B]) => `<div class="goal"><b>${+n === cur ? "▶ " : ""}Block ${n} · ${esc(B.name)}</b><span>${esc(B.season)} · Gym: ${esc(G.GYM_PHASES[B.gym[0]].label)} → ${esc(G.GYM_PHASES[B.gym[4]].label)}</span><em>Mental: ${esc(B.skill)}</em></div>`).join("")}</div>`;
+      ${Object.entries(G.BLOCKS).map(([n, B]) => `<div class="goal"><b>${+n === cur ? "▶ " : ""}Block ${n}: ${esc(B.name)}</b><span>${esc(B.season)}. Gym: ${esc(G.GYM_PHASES[B.gym[0]].label)} → ${esc(G.GYM_PHASES[B.gym[4]].label)}</span><em>Mental: ${esc(B.skill)}</em></div>`).join("")}</div>`;
   }
   function exportData() {
     const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });

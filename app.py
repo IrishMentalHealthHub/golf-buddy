@@ -22,7 +22,7 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
@@ -376,8 +376,8 @@ def manifest():
         short_name="Golf Buddy",
         start_url="/",
         display="standalone",
-        background_color="#0b1410",
-        theme_color="#0b1410",
+        background_color="#e7ece3",
+        theme_color="#e7ece3",
         icons=[
             {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},

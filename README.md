@@ -2,6 +2,13 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.2.1: new look
+
+- Light scorecard design: paper card on fairway green, Archivo type, flag yellow for finished work.
+- Today's session shows as a scorecard strip; tap a hole to jump to that block.
+- Week tab gets the same scorecard grid.
+- Cleaner wording throughout.
+
 ## v0.2.0 — Full-year programme
 
 - **The year**: baseline week, then eight 6-week blocks (Rebuild, Distance control, Speed + long game, Shapes + strategy, Scoring, Competition, Weakest area, Review + reset). Week 6 of every block is a testing + deload week. 3 weeks off golf at year end, then it repeats

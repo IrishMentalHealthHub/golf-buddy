@@ -318,8 +318,8 @@
     const fullGym = () => {
       const letter = slots.gymLetter[date] || "A";
       const list = phase.startsWith("kiran") ? G.GYM.K : phase === "maintenance" ? G.GYM.M : G.GYM[letter];
-      if (level && level.key === "easy") return B("gym", "gym", "Gym · easy version", 30, ["k-flow", ...G.GYM[letter].slice(2, 5)], { dose: "1–2 easy sets each" });
-      const title = phase.startsWith("kiran") ? "Gym · Kiran speed circuit" : phase === "maintenance" ? "Gym · in-season maintenance" : phase === "deload" ? `Gym · session ${letter} (deload)` : `Gym · session ${letter}`;
+      if (level && level.key === "easy") return B("gym", "gym", "Gym: easy version", 30, ["k-flow", ...G.GYM[letter].slice(2, 5)], { dose: "1–2 easy sets each" });
+      const title = phase.startsWith("kiran") ? "Gym: Kiran speed circuit" : phase === "maintenance" ? "Gym: in-season maintenance" : phase === "deload" ? `Gym: session ${letter} (deload)` : `Gym: session ${letter}`;
       return B("gym", "gym", title, phase === "maintenance" ? 40 : phase === "deload" ? 40 : 60, list,
         { dose: dose(phase, w), phaseLabel: G.GYM_PHASES[phase].label, progression: !["deload", "off", "restart"].includes(phase) });
     };
@@ -327,7 +327,7 @@
       const short = mins < 30 || phase === "maintenance";
       const list = short ? G.HOME.short : G.HOME[(w + weekday(date)) % 2 ? "B" : "A"];
       const total = list.reduce((a, id) => a + byId[id].mins, 0);
-      return B("home", "home", short ? "Home session · 15-minute version" : "Home session · slam ball + bands", total, list,
+      return B("home", "home", short ? "Home session: 15-minute version" : "Home session: slam ball + bands", total, list,
         { dose: phase === "deload" ? G.GYM_PHASES.deload.dose : "Power at max intent with full rest; band sets stop with 2–3 reps left" });
     };
     const golf = (area, mins, sfx, title) => B(area === "putting" ? "putt" : area, area, title || NAMES[area], weightMins(lv, area, mins),
@@ -389,7 +389,7 @@
         if (ball !== first) blocks.push(golf(ball, 30, "b"));
         if (first !== "putting") blocks.push(golf("putting", 40, "p"));
         if (first !== "short") blocks.push(golf("short", 35, "c"));
-        blocks.push(B("mental", "mental", `Mental · ${BL.skill}`, 15, [...BL.mental, "reset"].filter((x, i, a) => a.indexOf(x) === i).slice(0, 3)));
+        blocks.push(B("mental", "mental", `Mental: ${BL.skill}`, 15, [...BL.mental, "reset"].filter((x, i, a) => a.indexOf(x) === i).slice(0, 3)));
       }
       if (gym === "full") blocks.push(fullGym());
     }
