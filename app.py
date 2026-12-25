@@ -22,7 +22,7 @@ from datetime import timedelta
 from flask import Flask, abort, jsonify, make_response, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 
 # Where Roster Buddy may live: any Render app by default, plus ROSTER_ORIGIN if you host it elsewhere.
 # Golf Buddy only reads Roster Buddy's encrypted shift feed from here; nothing is sent to it.
@@ -107,6 +107,12 @@ class DB:
                     kdf_iters INTEGER NOT NULL,
                     auth_hash TEXT NOT NULL,
                     created_at BIGINT NOT NULL)""")
+                cur.execute("""CREATE TABLE IF NOT EXISTS shares (
+                    id TEXT PRIMARY KEY,
+                    user_id TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    iv TEXT NOT NULL,
+                    ciphertext TEXT NOT NULL,
+                    updated_at BIGINT NOT NULL)""")
                 cur.execute("""CREATE TABLE IF NOT EXISTS vaults (
                     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                     version INTEGER NOT NULL,
@@ -335,6 +341,72 @@ def put_vault():
         # Another device saved first: send back the latest so this device can merge and retry.
         return jsonify(conflict=True, **vault_json(u["id"])), 409
     return jsonify(version=base + 1)
+
+
+# ======================= coach view =======================
+# A read-only summary you choose to share. Your device encrypts it with a key that lives only in the link's #fragment
+# (browsers never send that part to the server), so the server stores ciphertext it can't read.
+SHARE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
+MAX_SHARE_BYTES = 256 * 1024
+_share_hits: dict = {}
+_share_lock = threading.Lock()
+
+
+def share_rate_ok(ip: str, limit=120, window=600) -> bool:
+    t = time.time()
+    with _share_lock:
+        hits = [x for x in _share_hits.get(ip, []) if t - x < window]
+        hits.append(t)
+        _share_hits[ip] = hits
+        if len(_share_hits) > 5000:
+            _share_hits.clear()
+        return len(hits) <= limit
+
+
+@app.put("/api/share")
+def put_share():
+    u = require_user()
+    d = body()
+    sid, iv, ct = d.get("id"), d.get("iv"), d.get("ciphertext")
+    if not isinstance(sid, str) or not SHARE_ID_RE.match(sid) or not isinstance(iv, str) or not (12 <= len(iv) <= 32) \
+            or not B64_RE.match(iv) or not isinstance(ct, str) or not ct or not B64_RE.match(ct):
+        return bad("Bad share data.")
+    if len(ct) > MAX_SHARE_BYTES:
+        return bad("Summary too big to share.", 413)
+    other = db.one("SELECT user_id FROM shares WHERE id = ?", (sid,))
+    if other and other[0] != u["id"]:
+        return bad("Share link taken.", 409)
+    db.run("DELETE FROM shares WHERE user_id = ?", (u["id"],))
+    db.run("INSERT INTO shares (id, user_id, iv, ciphertext, updated_at) VALUES (?, ?, ?, ?, ?)", (sid, u["id"], iv, ct, now_ms()))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/share")
+def delete_share():
+    u = require_user()
+    db.run("DELETE FROM shares WHERE user_id = ?", (u["id"],))
+    return jsonify(ok=True)
+
+
+@app.get("/api/share/<sid>")
+def get_share(sid):
+    if not SHARE_ID_RE.match(sid):
+        return bad("Not found.", 404)
+    if not share_rate_ok(request.remote_addr or "?"):
+        return bad("Too many requests.", 429)
+    row = db.one("SELECT iv, ciphertext, updated_at FROM shares WHERE id = ?", (sid,))
+    if not row:
+        return bad("This coach link has been switched off.", 404)
+    resp = jsonify(iv=row[0], ciphertext=row[1], updated_at=row[2])
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.get("/coach")
+def coach_page():
+    resp = send_from_directory(STATIC, "coach.html")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 # ======================= pages =======================

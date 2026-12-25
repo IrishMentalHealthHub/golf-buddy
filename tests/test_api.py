@@ -92,3 +92,31 @@ def test_server_never_sees_password(client):
     # The API only accepts a 64-hex login key (derived on the device), never a plain password.
     r = client.post("/api/signup", json={"email": "ctm@example.com", "salt": SALT, "iters": 600000, "auth_key": "hunter2hunter2"}, headers=H)
     assert r.status_code == 400
+
+
+# ---------------------------------------------------------------- coach view (v0.13)
+SID = "AbCdEfGhIjKlMnOpQrStUv"
+
+
+def test_share_publish_read_off(client):
+    assert client.put("/api/share", json={"id": SID, "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}, headers=H).status_code == 401
+    signup(client)
+    assert client.put("/api/share", json={"id": SID, "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}, headers=H).status_code == 200
+    anon = client.application.test_client()
+    g = anon.get(f"/api/share/{SID}")
+    assert g.status_code == 200 and g.json["ciphertext"] == "QUJD" and g.headers["Cache-Control"] == "no-store"
+    assert anon.get("/coach").status_code == 200
+    assert client.delete("/api/share", json={}, headers=H).status_code == 200
+    assert anon.get(f"/api/share/{SID}").status_code == 404
+
+
+def test_share_validation_and_one_per_account(client):
+    signup(client)
+    assert client.put("/api/share", json={"id": "short", "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}, headers=H).status_code == 400
+    assert client.put("/api/share", json={"id": SID, "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}).status_code == 403  # no X-GB
+    client.put("/api/share", json={"id": SID, "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}, headers=H)
+    new = "ZyXwVuTsRqPoNmLkJiHgFe"
+    client.put("/api/share", json={"id": new, "iv": "AAAAAAAAAAAAAAAA", "ciphertext": "QUJD"}, headers=H)
+    anon = client.application.test_client()
+    assert anon.get(f"/api/share/{SID}").status_code == 404 and anon.get(f"/api/share/{new}").status_code == 200
+    assert anon.get("/api/share/not-valid").status_code == 404

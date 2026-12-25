@@ -643,3 +643,23 @@ test("strokes lost: parts add up to the score against scratch, putting and penal
   assert.ok(sl.approach > 0 && sl.short > 0 && sl.tee > 0);
   assert.equal(P.strokesLost(withRounds([{ date: "2026-12-01", score: 80 }])), null);   // needs putts
 });
+
+// ---------------------------------------------------------------- Coach view (v0.13)
+test("coach summary: programme, weeks, levels, tests, rounds; no check-ins, notes, roster or videos", async () => {
+  const s = withRounds([{ date: "2026-12-01", score: 80, putts: 32, good: "private note" }]);
+  s.checkins["2026-12-20"] = { sleep: 3, soreness: 9, energy: 2, t: 1 };
+  s.logs[P.logKey("2026-12-10", "t-putt")] = { done: true, score: 7, t: 1 };
+  s.roster = { t: 1, origin: "https://x.onrender.com", id: "AbCdEfGhIjKlMnOpQrStUv", key: "k".repeat(43), from: "2026-12-01", to: "2027-01-31", days: {}, times: {} };
+  const snap = P.coachSnapshot(s, "2026-12-25");
+  assert.equal(snap.programme.blockNo, 2);
+  assert.equal(snap.tests["t-putt"].history[0].score, 7);
+  assert.equal(snap.rounds[0].score, 80);
+  const txt = JSON.stringify(snap);
+  assert.ok(!txt.includes("private note") && !txt.includes("checkins") && !txt.includes("onrender") && !txt.includes("kkkk"));
+  const S2 = require("../static/share.js");
+  const n = S2.newShare(), box = await S2.encrypt(snap, n.key);
+  assert.deepEqual(await S2.decrypt(box, n.key), snap);
+  await assert.rejects(S2.decrypt(box, S2.newShare().key));
+  assert.deepEqual(S2.parse("#" + n.id + "." + n.key), n);
+  assert.equal(S2.parse("#bad.key"), null);
+});

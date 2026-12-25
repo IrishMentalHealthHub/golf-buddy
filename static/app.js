@@ -391,6 +391,64 @@
 
 
 
+
+  // ======================= Coach view =======================
+  const SHARE_SENT = "golfbuddy.shareSent";
+  let shareBusy = false;
+  async function publishShare(force) {
+    const sh = S.share;
+    if (!sh || !sh.on || !sh.id || !sh.key || !acct.email || shareBusy) return false;
+    const snap = P.coachSnapshot(S, todayISO());
+    if (!snap) return false;
+    const body = JSON.stringify(snap), sig = sh.id + "|" + body.length + "|" + body.slice(0, 64) + "|" + body.slice(-64) + "|" + todayISO();
+    if (!force && localStorage.getItem(SHARE_SENT) === sig) return false;
+    shareBusy = true;
+    try {
+      const box = await GBShare.encrypt(snap, sh.key);
+      const r = await Sync.api("/api/share", "PUT", { id: sh.id, ...box });
+      if (!r.ok) throw new Error(r.data && r.data.error || "share failed");
+      localStorage.setItem(SHARE_SENT, sig);
+      return true;
+    } finally { shareBusy = false; }
+  }
+  function coachCardHTML() {
+    const sh = S.share;
+    if (!acct.email) return `<div class="card"><h3>Coach view</h3><p class="small">Send a coach or playing partner a private, read-only page of your week, levels, tests and rounds. Sign in first (top right) so there's somewhere to keep it.</p></div>`;
+    if (!sh.on) return `<div class="card"><h3>Coach view</h3>
+      <p class="small">A private, read-only page of your programme, this week and last, levels, test results, rounds and where your shots go. They can't change anything. Check-ins, notes, videos and your roster are never included.</p>
+      <p class="small">It's encrypted on this phone with a key that's only in the link, so even the server can't read it. Anyone with the link can, so send it only to people you choose.</p>
+      <button type="button" class="primary wide" id="coachOn">Make a coach link</button></div>`;
+    const url = GBShare.link(location.origin, sh);
+    return `<div class="card"><h3>Coach view</h3>
+      <p class="small"><b>On.</b> The page updates each time you sync.</p>
+      <div class="field"><label for="coachUrl">Coach link</label><textarea id="coachUrl" rows="3" readonly spellcheck="false">${esc(url)}</textarea></div>
+      <div class="sheet-acts"><button type="button" class="ghost" id="coachCopy">${navigator.share ? "Share link" : "Copy link"}</button><a class="ghost" href="${esc(url)}" target="_blank" rel="noopener">Preview</a></div>
+      <button type="button" class="link-btn danger" id="coachOff">Switch off the link</button>
+      <p class="small muted">Switching off deletes it from the server. A new link next time gets a new key, so old links stop working for good.</p></div>`;
+  }
+  function bindCoachCard() {
+    if ($("#coachOn")) $("#coachOn").onclick = async () => {
+      const n = GBShare.newShare();
+      S.share = { on: true, id: n.id, key: n.key, t: now(S.share) };
+      commit();
+      try { await publishShare(true); toast("Coach link ready"); } catch (e) { toast("Link made. It goes live when you're back online."); }
+      renderProfile();
+    };
+    if ($("#coachCopy")) $("#coachCopy").onclick = async () => {
+      const url = $("#coachUrl").value;
+      try { if (navigator.share) await navigator.share({ title: "My Golf Buddy summary", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } }
+      catch (e) { if (e && e.name !== "AbortError") { $("#coachUrl").select(); toast("Select the link and copy it"); } }
+    };
+    if ($("#coachOff")) $("#coachOff").onclick = async () => {
+      if (!confirm("Switch off the coach link? Anyone who has it won't be able to open it any more.")) return;
+      try { const r = await Sync.api("/api/share", "DELETE", {}); if (!r.ok && r.status !== 0) throw new Error(); }
+      catch (e) { toast("Couldn't reach the server. Try again."); return; }
+      localStorage.removeItem(SHARE_SENT);
+      S.share = { on: false, id: null, key: null, t: now(S.share) };
+      commit(); toast("Coach link switched off");
+    };
+  }
+
   // ======================= Kiran speed block (on demand) =======================
   function kiranCardHTML() {
     if (!S.profile.start) return "";
@@ -1270,6 +1328,7 @@
       ${rosterCardHTML()}
       ${weatherSettingsHTML()}
       ${kiranCardHTML()}
+      ${coachCardHTML()}
       ${yearHTML()}
       <div class="card"><h3>Starting profile</h3><p>What's going wrong now and the first focus for each area.</p>
         ${p.goals.map(g => `<div class="goal"><b>${esc(g.area)}</b><span>${esc(g.issue)}</span><em>→ ${esc(g.focus)}</em></div>`).join("")}
@@ -1289,7 +1348,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.12, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.13, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -1298,6 +1357,7 @@
     $$("#view-profile [data-club]").forEach(i => i.onchange = () => setProfile(pp => { pp.equipment.clubs[i.dataset.club] = i.value.replace(/[^\d]/g, ""); }));
     bindRosterCard();
     bindKiranCard();
+    bindCoachCard();
     bindWeatherSettings();
     $("#exportBtn").onclick = exportData;
     $("#importBtn").onclick = () => $("#importFile").click();
@@ -1405,6 +1465,7 @@
         if (!acct.dirty) done = true;
       }
       acct.lastSync = Date.now(); saveAcct();
+      publishShare(false).catch(() => { /* tries again after the next sync */ });
       setSync(acct.dirty ? "pending" : "synced");
       if (acct.dirty) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 1500); }
     } catch (e) {

@@ -17,7 +17,7 @@ def test_home_page_loads(client):
 
 
 def test_static_assets(client):
-    for path in ("/static/app.css", "/static/app.js", "/static/data.js", "/static/plan.js", "/static/sync.js", "/static/roster.js", "/static/weather.js", "/static/videos.js", "/static/icon.svg", "/static/icon-192.png"):
+    for path in ("/static/app.css", "/static/app.js", "/static/data.js", "/static/plan.js", "/static/sync.js", "/static/roster.js", "/static/weather.js", "/static/videos.js", "/static/share.js", "/static/coach.js", "/static/icon.svg", "/static/icon-192.png"):
         assert client.get(path).status_code == 200, path
 
 

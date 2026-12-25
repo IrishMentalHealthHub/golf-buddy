@@ -398,3 +398,5 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .sg-bar i { display: block; height: 100%; background: var(--pencil); border-radius: 0 4px 4px 0; }
 .sg-bar i[data-neg="true"] { background: var(--data); }
 .sg-row b { text-align: right; font: 800 17px var(--cond); font-variation-settings: "wdth" 72; }
+.cmp-unit { display: block; font-weight: 400; }
+body.coach { padding-bottom: 24px; }

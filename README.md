@@ -2,6 +2,15 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.13.0: coach view
+
+- Profile, Coach view (needs sign-in): make a private, read-only link for a coach or playing partner. It shows your
+  programme position, this week and last, consistency, levels, test results with scratch and tour numbers, where your shots
+  go, recent rounds, upcoming events and your starting profile. Check-ins, notes, videos and your roster are never included.
+- End-to-end encrypted: the summary is encrypted on your phone with a key that's only in the link after "#" (never sent to
+  the server). It updates each time you sync. Switch it off to delete it; a new link gets a new key.
+- New server routes: PUT/DELETE /api/share (signed in), GET /api/share/<id> (encrypted), /coach page.
+
 ## v0.12.0: where the shots go (strokes lost estimate)
 
 - Play, Rounds: estimated shots lost against scratch per round, split into off the tee, approach shots, short game, putting

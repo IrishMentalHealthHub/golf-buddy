@@ -56,7 +56,8 @@
       blocks: {},    // "date|blockId" -> {status: done|partial|missed, reason, madeUp, t}
       rounds: {},    // id -> {t, date, course, holes, par, score, fir, firOf, gir, putts, upd, updOf, sand, sandOf, pen, threeP, doubles, rushed, routine, good, cost, deleted}
       mental: { t: 0, think: "", play: "", memory: "" },
-      kiran: { t: 0, on: false, start: null },     // Kiran speed block started on demand (6 weeks from start)
+      kiran: { t: 0, on: false, start: null },
+      share: { t: 0, on: false, id: null, key: null },   // coach view link (key stays on your devices and in the link)     // Kiran speed block started on demand (6 weeks from start)
       swaps: {},     // date -> {t, on}: outdoor blocks swapped for indoor work (bad weather)
       weather: { t: 0, place: null, limits: null },   // your forecast place and limits (null = defaults)
       events: {},    // id -> {t, name, course, date (first day), days 1-4, priority A|B|C, deleted}  // your own routine cues
@@ -74,6 +75,7 @@
     if (!Array.isArray(out.profile.week) || out.profile.week.length !== 7) out.profile.week = b.profile.week;
     if (!Array.isArray(out.profile.goals)) out.profile.goals = b.profile.goals;
     for (const k of ["dayTypes", "checkins", "logs", "blocks", "rounds", "events", "swaps"]) out[k] = (s[k] && typeof s[k] === "object") ? s[k] : {};
+    out.share = { ...b.share, ...((s.share && typeof s.share === "object") ? s.share : {}) };
     out.kiran = { ...b.kiran, ...((s.kiran && typeof s.kiran === "object") ? s.kiran : {}) };
     out.weather = { ...b.weather, ...((s.weather && typeof s.weather === "object") ? s.weather : {}) };
     out.mental = { ...b.mental, ...((s.mental && typeof s.mental === "object") ? s.mental : {}) };
@@ -100,6 +102,7 @@
       events: mergeMap(a.events, b.events),
       swaps: mergeMap(a.swaps, b.swaps),
       kiran: (b.kiran.t || 0) > (a.kiran.t || 0) ? b.kiran : a.kiran,
+      share: (b.share.t || 0) > (a.share.t || 0) ? b.share : a.share,
       weather: (b.weather.t || 0) > (a.weather.t || 0) ? b.weather : a.weather,
       mental: (b.mental.t || 0) > (a.mental.t || 0) ? b.mental : a.mental,
       roster: newestRoster(a.roster, b.roster),
@@ -108,7 +111,7 @@
   function fingerprint(s) {
     const sort = o => Object.keys(o).sort().map(k => [k, o[k]]);
     s = normState(s);
-    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran]);
+    return JSON.stringify([s.profile, sort(s.dayTypes), sort(s.checkins), sort(s.logs), sort(s.blocks), s.roster, sort(s.rounds), s.mental, sort(s.events), sort(s.swaps), s.weather, s.kiran, s.share]);
   }
 
 
@@ -760,6 +763,36 @@
   const SG_LABEL = { tee: "Off the tee", approach: "Approach shots", short: "Short game", putting: "Putting", penalties: "Penalties" };
   const SG_AREA = { tee: "long", approach: "irons", short: "short", putting: "putting", penalties: "course" };
 
+
+  // ---------- coach view summary ----------
+  // What a coach sees: programme position, this and last week, levels, test history, rounds, where shots go, events.
+  // No check-in details, notes, videos, roster or account information.
+  function coachSnapshot(s, today) {
+    s = normState(s);
+    if (!s.profile.start) return null;
+    const w = weekIndex(s, today), sess = session(s, today);
+    const wk = r => r && { from: r.from, to: r.to, pct: r.pct, done: r.done, partial: r.partial, missed: r.missed, upcoming: r.upcoming,
+      minsDone: r.minsDone, minsPlanned: r.minsPlanned, reasons: r.reasons, areas: r.areas, tests: r.tests };
+    const lv = levels(s);
+    const tests = {};
+    for (const d of G.DRILLS) if (d.area === "test" && d.score) { const h = history(s, d.id); if (h.length) tests[d.id] = { name: d.name, unit: d.score, better: d.better || "high", history: h.slice(-10) }; }
+    return {
+      v: 1, made: today,
+      programme: { start: s.profile.start, week: w, blockNo: sess.blockNo, block: G.BLOCKS[sess.blockNo] ? G.BLOCKS[sess.blockNo].name : null,
+        weekInBlock: sess.weekInBlock, testWeek: isTestWeek(w), gym: sess.phase && G.GYM_PHASES[sess.phase] ? G.GYM_PHASES[sess.phase].label : null,
+        kiran: kiranStatus(s, today) },
+      goals: (s.profile.goals || []).filter(g => typeof g === "string" ? g.trim() : g),
+      thisWeek: wk(weekReview(s, today, today)),
+      lastWeek: w > 0 ? wk(weekReview(s, addDays(weekStart(s, today), -7), today)) : null,
+      consistency: { d7: completion(s, today, 7), d28: completion(s, today, 28) },
+      levels: G.LEVELS.map(L => ({ label: L.label, level: lv[L.area].level, last: lv[L.area].last, next: lv[L.area].next, better: L.better })),
+      tests,
+      rounds: roundList(s).slice(0, 10).map(r => ({ date: r.date, course: r.course || "", holes: r.holes, score: r.score, par: r.par, n: roundNumbers(r) })),
+      strokes: strokesLost(s, 5),
+      events: eventList(s).filter(e => addDays(e.date, e.days - 1) >= today).slice(0, 5).map(e => ({ name: e.name, date: e.date, days: e.days, kind: G.TAPER[e.priority].label })),
+    };
+  }
+
   // ---------- weekly review ----------
   // One programme week: what was planned, what got done, why things were missed, and what comes next.
   const D1_AREAS = ["strike", "putting", "short", "gym"];
@@ -820,7 +853,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
-    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
+    readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBPlan = api;
