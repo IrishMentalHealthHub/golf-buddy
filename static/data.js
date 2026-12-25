@@ -35,6 +35,13 @@
     tempCarry: { label: "Golf.com / Andrew Rice Trackman study: temperature and carry", url: "https://golf.com/instruction/temperature-affects-carry-distance-play-smart/" },
     windRule: { label: "Colorado AvidGolfer: headwind 1% per mph, tailwind 0.5%", url: "https://coloradoavidgolfer.com/ride-like-the-wind/" },
     gapping: { label: "MyGolfSpy / Shot Scope: normal yardage gaps", url: "https://mygolfspy.com/?p=314592" },
+    sda: { label: "Sports Dietitians Australia: food for golf", url: "https://sportsdietitians.com.au/?p=313" },
+    golfNutr: { label: "Nutrition strategies for golf performance (review, 2023)", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10574085" },
+    pgaHydrate: { label: "PGA.com: preparing to play 36 holes", url: "https://pga.com/story/preparing-to-play-36-holes-in-one-day" },
+    niosh: { label: "NIOSH: diet suggestions for night-shift nurses", url: "https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod9/08.html" },
+    nioshSleep: { label: "NIOSH: diet suggestions (continued)", url: "https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod9/09.html" },
+    scheer: { label: "NIH: daytime meals and night shift (Scheer et al. 2021)", url: "https://www.nih.gov/news-events/nih-research-matters/daytime-meals-may-reduce-health-risks-night-shift-work" },
+    drake: { label: "Drake et al. 2013: caffeine 0, 3 or 6 hours before bed", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3805807" },
     decade: { label: "Elm Wealth on Scott Fawcett's Decade", url: "https://elmwealth.com/better-golfer-better-investor/" },
     hjgt: { label: "HJGT: a D1 player's routine", url: "https://www.hjgt.org/?p=19340" },
     callout: { label: "Practical Golf: call-out wedges", url: "https://shopindoorgolf.com/blogs/helpful-articles-videos/help-those-awkward-distance-shots" },
@@ -491,6 +498,31 @@
     src: [SRC.tempCarry, SRC.windRule, SRC.gapping],
   };
 
+
+  // Food and hydration: plain guidance by situation, no calorie counting.
+  const FUEL = {
+    round: { title: "Before and during a round", points: [
+      "Eat a proper meal about 3–4 hours before you tee off: some carbohydrate for fuel, a drink, and a little protein so you don't get hungry halfway round. Too nervous to eat? A fruit smoothie with yoghurt or milk does the job.",
+      "On the course, have a small snack every 3–4 holes (a banana, half a sandwich, a cereal bar) so your energy and focus don't dip on the back nine.",
+      "Drink little and often: a few mouthfuls every hole or two, more in the heat. On long practice days or competition days, a sports drink adds fluid, salts and a bit of fuel.",
+    ], src: ["sda", "pgaHydrate", "golfNutr"] },
+    work: { title: "Long day shift", points: [
+      "Eat a filling meal before the shift and bring food with you rather than relying on whatever's on the ward.",
+      "Keep a water bottle at the station and drink through the shift.",
+      "Training after work? Have a snack an hour or two before, so the session isn't done on empty.",
+    ], src: ["niosh"] },
+    night: { title: "Night shift", points: [
+      "Have a proper meal before the shift. Between midnight and 6am, eat as little as you can, or keep it to light snacks (fruit, yoghurt, nuts, a wholegrain sandwich).",
+      "Eating at night pushes blood sugar up: in a controlled NIH study, keeping meals to the daytime prevented that rise during simulated night work.",
+      "Before your day sleep, have a small breakfast so hunger doesn't wake you, but avoid a big meal in the 1–2 hours before you sleep.",
+      "Skip heavy, fatty or spicy food on shift, and keep caffeine light.",
+    ], src: ["niosh", "nioshSleep", "scheer"] },
+    caffeine: { title: "Caffeine and sleep", points: [
+      "Caffeine taken even 6 hours before bed cut sleep by about an hour in a controlled study, and people didn't notice. Have your last coffee at least 6 hours before you plan to sleep, including before day sleep after nights.",
+      "Use it early in a shift or before a round, not on the drive home.",
+    ], src: ["drake"] },
+  };
+
   // Testing weeks (week 6 of each block). "every" each testing week; "second" on even blocks; "from4" from block 4.
   const TESTS = {
     every: ["t-putt", "t-lag", "t-upd", "t-combine", "t-strike", "t-fairway", "t-windows", "t-speed", "t-cmj", "t-throw", "t-chest", "t-hang", "t-qual"],
@@ -530,7 +562,7 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, FUEL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

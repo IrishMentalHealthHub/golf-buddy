@@ -663,3 +663,11 @@ test("coach summary: programme, weeks, levels, tests, rounds; no check-ins, note
   assert.deepEqual(S2.parse("#" + n.id + "." + n.key), n);
   assert.equal(S2.parse("#bad.key"), null);
 });
+
+test("food and hydration guide: every section has points and real sources, no calorie targets", () => {
+  for (const [k, F] of Object.entries(G.FUEL)) {
+    assert.ok(F.points.length >= 2, k);
+    assert.ok(F.src.every(x => G.SRC[x] && /^https:\/\//.test(G.SRC[x].url)), k);
+    assert.ok(!/kcal|calorie target|grams? of/i.test(F.points.join(" ")), k);
+  }
+});

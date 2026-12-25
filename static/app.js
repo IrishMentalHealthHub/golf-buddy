@@ -100,8 +100,9 @@
       <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b>, ${esc(fmt(x.date, { weekday: "long" }))} (${esc(P.REASONS[x.reason].toLowerCase())})
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
     const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
+    const fuel = fuelToday(sess);
     const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
-    el.innerHTML = head + eventBanner(sess) + weatherCard(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + footer;
+    el.innerHTML = head + eventBanner(sess) + weatherCard(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + fuel + footer;
   }
 
   // ---- scorecard pieces ----
@@ -304,7 +305,23 @@
   });
 
   // ======================= Library =======================
+  // ---- food and hydration ----
+  const fuelSrc = keys => keys.map(k => G.SRC[k]).filter(Boolean);
+  function fuelSection(k, open) {
+    const F = G.FUEL[k];
+    return `<details class="fuel"${open ? " open" : ""}><summary>${esc(F.title)}</summary><ul>${F.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+      <p class="small muted src">${srcLinks(fuelSrc(F.src))}</p></details>`;
+  }
+  function fuelToday(sess) {
+    if (sess.preStart) return "";
+    const golf = sess.blocks.some(b => ["course", "strike", "wedges", "irons", "long", "short", "putting"].includes(b.area)) && sess.mins >= 90;
+    const keys = sess.type === "night" ? ["night", "caffeine"] : sess.type === "work" ? ["work"] : golf || (sess.event && sess.event.kind === "event") ? ["round"] : [];
+    if (!keys.length) return "";
+    return `<div class="card fuel-card"><h3>Food and drink today</h3>${keys.map((k, i) => fuelSection(k, false)).join("")}</div>`;
+  }
+
   function renderLibrary() {
+    $("#libFuel").innerHTML = `<div class="card fuel-card"><h3>Food and hydration</h3><p class="small">Plain guidance for golf days and shifts. No calorie counting.</p>${Object.keys(G.FUEL).map(k => fuelSection(k, false)).join("")}</div>`;
     const areas = ["all", ...Object.keys(G.AREAS)];
     $("#libAreas").innerHTML = areas.map(a => `<button type="button" class="chip" data-area="${a}" aria-pressed="${libArea === a}">${a === "all" ? "All" : esc(G.AREAS[a])}</button>`).join("");
     const q = libQuery.toLowerCase();
@@ -1348,7 +1365,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.13, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.14, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

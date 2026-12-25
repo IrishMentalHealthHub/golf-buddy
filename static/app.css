@@ -400,3 +400,13 @@ fieldset legend { margin-bottom: 4px; font-weight: 600; color: var(--ink2); }
 .sg-row b { text-align: right; font: 800 17px var(--cond); font-variation-settings: "wdth" 72; }
 .cmp-unit { display: block; font-weight: 400; }
 body.coach { padding-bottom: 24px; }
+
+/* ---------- food and hydration (v0.14) ---------- */
+.fuel { border-top: 1px solid var(--rule-soft); padding: 8px 0; }
+.fuel summary { cursor: pointer; font-weight: 700; color: var(--green); list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
+.fuel summary::-webkit-details-marker { display: none; }
+.fuel summary::after { content: "+"; font: 800 22px var(--cond); color: var(--ink3); }
+.fuel[open] summary::after { content: "–"; }
+.fuel ul { margin: 6px 0 6px; padding-left: 18px; color: var(--ink2); font-size: 15px; }
+.fuel li { margin: 6px 0; }
+#libFuel .fuel-card { margin-top: 16px; }
