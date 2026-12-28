@@ -2,6 +2,11 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.19.0
+- Night runs: the first night of a run gives you a one-hour range session in the morning (strike, wedges to the number, driver fairways), with no gym or speed work.
+- Later nights depend on your check-in. If you slept badly it's recovery only. If you have some energy, you get an optional short session that rotates between range, chipping and putting, and a few holes.
+- Started on rep-by-rep missions (static/missions.js). They aren't hooked up to the screens yet.
+
 ## v0.18.1: "coach" instead of the coach's name
 
 - Drills, the speed block, sources and the coach page now say "coach" (e.g. "Coach's 10-minute mobility", "Coach speed block").

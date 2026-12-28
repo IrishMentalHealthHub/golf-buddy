@@ -134,13 +134,32 @@ test("levels steer practice: low level = build drills and more time; weakest are
   assert.match(P.session(s, b7).blocks.find(b => b.area === "wedges").title, /weakest/);
 });
 
-test("night shift day: recovery only", () => {
+test("night run: first night is a range hour, later nights depend on the check-in", () => {
   const s = fresh();
-  s.dayTypes["2026-12-29"] = { v: "night", t: 1 };
-  const sess = P.session(s, "2026-12-29");
-  assert.equal(sess.title, "Night shift · recovery");
-  assert.ok(sess.mins <= 15);
+  for (const d of ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]) s.dayTypes[d] = { v: "night", t: 1 };
+  const n1 = P.session(s, "2026-12-29");
+  assert.match(n1.title, /First night/);
+  assert.ok(n1.mins >= 50 && n1.mins <= 75);
+  assert.ok(!n1.blocks.some(b => ["gym", "speed", "home"].includes(b.area)));
   assert.ok(!P.weekSlots(s, "2026-12-28").gym["2026-12-29"]);
+  // Night 2, no check-in yet: sleep first, check in when you wake.
+  const n2 = P.session(s, "2026-12-30");
+  assert.equal(n2.night.no, 2);
+  assert.ok(n2.mins <= 15);
+  assert.match(n2.blocks[0].note, /check-in/);
+  // Wrecked: recovery only.
+  s.checkins["2026-12-30"] = { sleep: 2, energy: 2, soreness: 7, t: 1 };
+  assert.ok(P.session(s, "2026-12-30").mins <= 15);
+  // Some energy: an optional session, rotating range, short game, a few holes.
+  const opts = [];
+  for (const d of ["2026-12-30", "2026-12-31", "2027-01-01"]) {
+    s.checkins[d] = { sleep: 6, energy: 7, soreness: 3, t: 2 };
+    const x = P.session(s, d);
+    assert.match(x.title, /optional/);
+    assert.ok(x.blocks[0].optional);
+    opts.push(x.blocks[0].area);
+  }
+  assert.deepEqual(opts, ["strike", "short", "course"]);
 });
 
 test("two easy days in a row make the next day light", () => {
@@ -294,11 +313,11 @@ test("hand changes beat the roster; outside the roster window the usual week is 
   assert.equal(P.dayType(s, outside), s.profile.week[P.weekday(outside)]);
 });
 
-test("a night shift day builds a recovery-only session", () => {
-  const s = linked({ "2027-01-07": "N" });
-  const sess = P.session(s, "2027-01-07");
-  assert.equal(sess.type, "night");
-  assert.ok(sess.mins <= 20);
+test("roster nights: first night of the run is a range hour, the next is recovery until you check in", () => {
+  const s = linked({ "2027-01-07": "N", "2027-01-08": "N" });
+  const a = P.session(s, "2027-01-07"), b = P.session(s, "2027-01-08");
+  assert.equal(a.type, "night"); assert.match(a.title, /First night/);
+  assert.equal(b.type, "night"); assert.ok(b.mins <= 20);
 });
 
 test("feed cleaning drops bad dates, codes and times", () => {

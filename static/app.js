@@ -70,6 +70,7 @@
         <div class="day-nav">
           <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
           ${rosterTag(selDate)}
+          ${sess.night ? `<span class="tag">Night ${sess.night.no} of this run</span>` : ""}
           ${sess.kiranWeek ? `<span class="tag gold">Coach speed block, week ${sess.kiranWeek} of 6</span>` : ""}
           ${sess.phase && !["baseline", "off"].includes(sess.phase) ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label.toLowerCase())}</span>` : ""}
           ${isToday ? "" : `<button type="button" class="back-today" data-act="today">Back to today</button>`}
@@ -146,7 +147,7 @@
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
       <div class="block-head">
         <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
-        <div class="block-meta"><span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}</span>` : ""}</div>
+        <div class="block-meta">${blk.optional ? '<span class="tag gold">Optional, only if you have energy</span>' : ""}<span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}</span>` : ""}</div>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
         ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
         ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
@@ -1557,7 +1558,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.18, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.19.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

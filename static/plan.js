@@ -271,7 +271,7 @@
   }
 
   // ---------- weekly slots ----------
-  const CAP = { off: 240, short: 90, work: 40, rest: 0, night: 0 };
+  const CAP = { off: 240, short: 90, work: 40, rest: 0, night: 0 };  // optional night sessions sit outside the weekly plan
   function weekTests(w) {
     const b = blockOf(w);
     return [...G.TESTS.every, ...(b % 2 === 0 ? G.TESTS.second : []), ...(b >= 4 ? G.TESTS.from4 : [])];
@@ -478,9 +478,33 @@
     const base = { date, type, week: w, blockNo: b, weekInBlock: wib, phase, block: blockName(w), level, kiranWeek: kiranWeek(s, w) };
 
     if (type === "night") {
-      blocks.push(B("mob", "mobility", "Gentle mobility", 10, ["k-flow"], { note: "Sleep comes first. If you're working tonight, a 20–30 minute nap beforehand helps. No hard gym, speed or long practice today." }));
+      // Nights come in runs. Night 1: you're still on a normal body clock, so a short range hour early on.
+      // Later nights: it depends on how you slept. Wrecked = sleep only; some energy = an optional short session.
+      let n = 1; while (n < 14 && dayType(s, addDays(date, -n)) === "night") n++;
+      const night = { no: n, first: n === 1 };
+      const rd = readiness(s.checkins[date]);
+      const NOTE = "Done by early afternoon, eat properly, then nap before the shift. No gym or speed work on a night.";
+      if (n === 1 && w > 0) {
+        blocks.push(B("warm", "mobility", "Warm-up", 10, ["k-mob10"]));
+        blocks.push(B("strike", "strike", "Strike: ball first", 20, ["line-drill"], { note: NOTE }));
+        blocks.push(B("wedges", "wedges", "Wedges to the number", 15, ["callout"]));
+        blocks.push(B("long", "long", "Driver fairways", 15, ["fairway-finder"]));
+        return finish({ ...base, night, title: "First night · range hour", blocks });
+      }
+      if (n > 1 && rd != null && rd >= 4.5 && w > 0) {
+        const opt = ["range", "short", "holes"][(n - 2) % 3];
+        const o = { optional: true, note: "Only if you've energy. " + NOTE };
+        if (opt === "range") { blocks.push(B("strike", "strike", "Range: strike", 20, ["line-drill"], o)); blocks.push(B("wedges", "wedges", "Wedges to the number", 15, ["callout"])); }
+        if (opt === "short") { blocks.push(B("short", "short", "Up-and-down game", 25, ["par36"], o)); blocks.push(B("putting", "putting", "21 Around the World", 15, ["around21"])); }
+        if (opt === "holes") blocks.push(B("course", "course", "A few holes (6 is plenty)", 75, ["nine-qual"], { ...o, note: "Play 6 holes like a qualifier: full routine, hole everything out, count rushed shots. " + NOTE }));
+        blocks.push(B("mind", "mental", "Breathing before your nap", 5, ["breath"]));
+        return finish({ ...base, night, title: `Night ${n} · optional session`, blocks });
+      }
+      blocks.push(B("mob", "mobility", "Gentle mobility", 10, ["k-flow"], { note: n > 1 && rd == null
+        ? "Sleep first. When you wake, do your check-in: if you've a bit of energy, a short optional session (range, chipping and putting, or a few holes) shows up here."
+        : "Sleep comes first today. A 20–30 minute nap before the shift helps. No hard gym, speed or long practice." }));
       blocks.push(B("mind", "mental", "Breathing", 5, ["breath"]));
-      return finish({ ...base, title: "Night shift · recovery", blocks });
+      return finish({ ...base, night, title: n > 1 ? `Night ${n} · recovery` : "Night shift · recovery", blocks });
     }
 
     if (w === 0) {
