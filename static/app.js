@@ -22,6 +22,7 @@
   window.addEventListener("storage", e => { if (e.key === KEY) { S = loadState(); render(); } });
 
   // ======================= UI state =======================
+  let ciEdit = false;
   let view = "today", selDate = todayISO(), weekOffset = 0, libArea = "all", libQuery = "";
   let missCtx = null, typeDate = null;
 
@@ -55,6 +56,23 @@
     else if (view === "profile") renderProfile();
   }
 
+
+  // ---- folding cards: long screens show headings; tap one to open it ----
+  const foldOpen = {};
+  function foldCards(root, openByDefault) {
+    root.querySelectorAll(".card").forEach(card => {
+      if (card.parentElement.closest(".card") || card.classList.contains("fold")) return;
+      const h = card.querySelector(":scope > h3");
+      if (!h) return;
+      const key = root.id + ":" + h.textContent.trim();
+      const open = key in foldOpen ? foldOpen[key] : openByDefault.includes(h.textContent.trim());
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "fold-head"; btn.setAttribute("aria-expanded", String(open));
+      h.replaceWith(btn); btn.appendChild(h);
+      card.classList.add("fold"); card.classList.toggle("open", open);
+      btn.onclick = () => { const o = !card.classList.contains("open"); card.classList.toggle("open", o); btn.setAttribute("aria-expanded", String(o)); foldOpen[key] = o; };
+    });
+  }
   // ======================= Today =======================
   function renderToday() {
     const el = $("#view-today");
@@ -66,13 +84,12 @@
       <div class="day-head">
         <p class="day-when">${esc(isToday ? "Today, " + fmt(selDate, { weekday: "long", day: "numeric", month: "long" }) : fmt(selDate))}</p>
         <h2 id="todayTitle">${esc(sess.preStart ? "No session yet" : mainTitle(sess.title))}</h2>
-        <p class="day-sub">${esc(sess.preStart ? "Before your start date" : blockLine(sess))}</p>
+        <p class="day-sub">${esc(sess.preStart ? "Before your start date" : (sess.mins ? sess.mins + " min. " : "") + blockLine(sess))}</p>
         <div class="day-nav">
           <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
           ${rosterTag(selDate)}
           ${sess.night ? `<span class="tag">Night ${sess.night.no} of this run</span>` : ""}
           ${sess.kiranWeek ? `<span class="tag gold">Coach speed block, week ${sess.kiranWeek} of 6</span>` : ""}
-          ${sess.phase && !["baseline", "off"].includes(sess.phase) ? `<span class="tag">Gym: ${esc(G.GYM_PHASES[sess.phase].label.toLowerCase())}</span>` : ""}
           ${isToday ? "" : `<button type="button" class="back-today" data-act="today">Back to today</button>`}
         </div>
       </div>`;
@@ -83,9 +100,15 @@
     const c = S.checkins[selDate];
     const lvl = P.readinessLevel(P.readiness(c));
     const val = k => (c && c[k] != null) ? c[k] : (k === "soreness" ? 3 : 7);
-    const checkin = `
+    const ciShort = c && !ciEdit ? `
+      <div class="card checkin ci-done">
+        <div class="spread"><p class="ci-line"><b>${lvl ? esc(lvl.label) : "Checked in"}</b> Sleep ${c.sleep}, soreness ${c.soreness}, energy ${c.energy}</p>
+        <button type="button" class="link-btn" data-act="ciedit">Change</button></div>
+        ${sess.level && sess.level.auto ? `<p class="small">${esc(sess.level.note)}</p>` : lvl && lvl.key !== "go" ? `<p class="small">${esc(lvl.note)}</p>` : ""}
+      </div>` : "";
+    const checkin = ciShort || `
       <div class="card checkin">
-        <div class="spread"><h3>Morning check-in</h3>${c ? '<span class="tag green">Saved</span>' : ""}</div>
+        <div class="spread"><h3>How do you feel?</h3>${c ? '<button type="button" class="link-btn" data-act="ciclose">Done</button>' : ""}</div>
         <div class="sliders">
           ${[["sleep", "Sleep"], ["soreness", "Soreness"], ["energy", "Energy"]].map(([k, l]) => `
             <div class="slider"><label for="ci-${k}">${l} <b id="civ-${k}">${val(k)}/10</b></label>
@@ -97,13 +120,17 @@
       </div>`;
     const carry = isToday ? P.carryOvers(S, selDate) : [];
     const carryHTML = carry.length ? `
-      <div class="card carry"><h3>Carried over</h3><p>Key work missed recently. Fit it in today if you can.</p>
+      <div class="card carry"><p class="carry-h"><b>Catch up if you can</b></p>
       <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b>, ${esc(fmt(x.date, { weekday: "long" }))} (${esc(P.REASONS[x.reason].toLowerCase())})
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
     const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
     const fuel = fuelToday(sess);
-    const footer = `<p class="small muted">Tick drills as you go, add a score when there's one to log, then mark anything you didn't get to so the plan can react.</p>`;
-    el.innerHTML = head + eventBanner(sess) + weatherCard(sess) + cardStrip(sess) + checkin + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + fuel + footer;
+    const next = sess.blocks.find(b => P.blockStatus(S, selDate, b) !== "done" && b.drills.length);
+    const allDone = sess.blocks.length && !next;
+    const go = !sess.blocks.length ? "" : allDone
+      ? `<div class="go done"><b>Session done</b><span>Nice work. Log any scores you haven't yet.</span></div>`
+      : `<button type="button" class="go" data-act="session"><b>${sess.blocks.some(b => P.blockStatus(S, selDate, b) === "done") ? "Keep going" : "Start session"}</b><span>Next: ${esc(next.title)}, ${next.mins} min</span></button>`;
+    el.innerHTML = head + eventBanner(sess) + weatherCard(sess) + cardStrip(sess) + checkin + go + carryHTML + `<div class="sheet-blocks">${blocks}</div>` + fuel;
   }
 
   // ---- scorecard pieces ----
@@ -140,23 +167,25 @@
       const lg = S.logs[P.logKey(selDate, id)] || {};
       return `<li class="drill" data-done="${!!lg.done}">
         <button type="button" class="check" aria-pressed="${!!lg.done}" aria-label="Done: ${esc(d.name)}" data-act="tick" data-drill="${id}" data-block="${esc(blk.id)}">${TICK}</button>
-        <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? `. Score: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</span></button>
+        <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? `. Log: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</span></button>
         ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
       </li>`;
     }).join("");
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
       <div class="block-head">
         <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
-        <div class="block-meta">${blk.optional ? '<span class="tag gold">Optional, only if you have energy</span>' : ""}<span class="tag">${blk.mins} min</span><span class="tag">${esc(G.AREAS[blk.area] || blk.area)}</span>${blk.phaseLabel ? `<span class="tag gold">${esc(blk.phaseLabel)}</span>` : ""}${levelTag(blk.area)}${blk.roundFocus ? `<span class="tag green">+10%: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}</span>` : ""}</div>
+        <p class="block-sub">${blk.mins} min${blk.optional ? ". Optional, only if you have energy" : ""}${blk.phaseLabel ? `. ${esc(blk.phaseLabel)}` : ""}${blk.roundFocus ? `. Extra time: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}` : ""}</p>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
         ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
         ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
       </div>
       <ul class="drills">${drills}</ul>
       <div class="block-acts">
-        ${st !== "done" && blk.drills.length ? `<button type="button" class="primary" data-act="guide" data-block="${esc(blk.id)}">Start</button>` : ""}
-        <button type="button" class="ghost" data-act="blockdone" data-block="${esc(blk.id)}">${st === "done" ? "Undo" : "All done"}</button>
-        <button type="button" class="ghost" data-act="miss" data-block="${esc(blk.id)}">Didn't finish</button>
+        ${st === "done"
+          ? `<button type="button" class="link-btn" data-act="blockdone" data-block="${esc(blk.id)}">Undo</button>`
+          : `${blk.drills.length ? `<button type="button" class="primary" data-act="guide" data-block="${esc(blk.id)}">Start</button>` : ""}
+             <button type="button" class="link-btn" data-act="blockdone" data-block="${esc(blk.id)}">Mark done</button>
+             <button type="button" class="link-btn muted-link" data-act="miss" data-block="${esc(blk.id)}">Skipped it</button>`}
       </div>
     </article>`;
   }
@@ -182,7 +211,10 @@
       return toast(act === "swap" ? "Swapped to indoor work for today" : "Back to the outdoor plan");
     }
     if (act === "drill") return openDrill(t.dataset.drill);
-    if (act === "checkin") return saveCheckin();
+    if (act === "checkin") { ciEdit = false; return saveCheckin(); }
+    if (act === "ciedit") { ciEdit = true; return renderToday(); }
+    if (act === "ciclose") { ciEdit = false; return renderToday(); }
+    if (act === "session") { const sess = P.session(S, selDate); const nx = sess.blocks.find(b => P.blockStatus(S, selDate, b) !== "done" && b.drills.length); if (nx) startGuide(selDate, nx, true); return; }
     if (act === "tick") {
       const k = P.logKey(selDate, t.dataset.drill), prev = S.logs[k] || {};
       S.logs[k] = { ...prev, done: !prev.done, t: now(prev) };
@@ -269,7 +301,8 @@
       return `<button type="button" class="day-row" data-date="${d}" data-today="${d === todayISO()}">
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
         <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
-          <span>${esc(eventWord(d))}${esc(rosterWord(d))}${esc(wxWord(d))}${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart ? "" : `, ${sess.mins} min. ${sess.blocks.map(x => x.title).slice(0, 3).join(", ")}${sess.blocks.length > 3 ? "…" : ""}`}${misses ? `. ${misses} missed` : ""}</span></div>
+          <span class="day-what">${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart || !sess.mins ? "" : `, ${sess.mins} min`}${misses ? `, ${misses} missed` : ""}</span>
+          ${sess.preStart || !sess.blocks.length ? "" : `<span>${esc(sess.blocks.map(x => SHORT[x.area] || x.area).filter((v, i, a) => a.indexOf(v) === i).join(" · "))}</span>`}</div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
@@ -351,7 +384,7 @@
     list.forEach(d => (groups[d.area] = groups[d.area] || []).push(d));
     $("#libList").innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([a, ds]) => `<div class="lib-group"><h3>${esc(G.AREAS[a])}</h3>
       ${ds.map(d => `<button type="button" class="lib-item" data-drill="${d.id}"><b>${esc(d.name)}</b><span>${d.mins} min, ${esc(d.src.label)}${d.pillar ? `. Coach pillar: ${esc(d.pillar.toLowerCase())}` : ""}</span></button>`).join("")}</div>`).join("")
-      : `<p class="muted">No drills match that.</p>`;
+      : `<p class="muted">No drills match that.</p>`;    foldCards($("#libFuel"), []);
   }
   $("#libSearch").addEventListener("input", e => { libQuery = e.target.value; renderLibrary(); });
   $("#libAreas").addEventListener("click", e => { const c = e.target.closest("[data-area]"); if (c) { libArea = c.dataset.area; renderLibrary(); } });
@@ -446,10 +479,10 @@
     try { if (on && "wakeLock" in navigator) guide.lock = await navigator.wakeLock.request("screen"); else if (!on && guide && guide.lock) { await guide.lock.release(); guide.lock = null; } } catch (e) { /* screen may sleep */ }
   }
   const mmss = s2 => `${Math.floor(Math.max(0, s2) / 60)}:${String(Math.max(0, s2) % 60).padStart(2, "0")}`;
-  function startGuide(date, blk) {
+  function startGuide(date, blk, chain) {
     const steps = P.guideSteps(blk);
     if (!steps.length) return;
-    guide = { date, blk, steps, i: 0, left: steps[0].secs, reps: 0, running: false, timer: null, rest: 0, scores: {}, lock: null };
+    guide = { chain: !!chain, date, blk, steps, i: 0, left: steps[0].secs, reps: 0, running: false, timer: null, rest: 0, scores: {}, lock: null };
     let el = $("#guide");
     if (!el) { el = document.createElement("div"); el.id = "guide"; el.className = "guide"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "gTitle"); document.body.appendChild(el); }
     el.hidden = false; document.body.style.overflow = "hidden";
@@ -509,9 +542,14 @@
     if (all) { const bk = P.blockKey(g.date, g.blk.id); S.blocks[bk] = { status: "done", reason: null, t: now(S.blocks[bk]) }; }
     $("#guide").hidden = true; document.body.style.overflow = "";
     const bests = Object.keys(g.scores).map(id => ({ id, pb: P.personalBest(S, id, g.date) })).filter(x => x.pb && x.pb.isNew);
+    const chain = g.chain && all;
     guide = null;
     commit();
     toast(bests.length ? `Block done. New best on ${P.byId[bests[0].id].name}!` : all ? "Block done" : "Progress saved");
+    if (chain) {
+      const nx = P.session(S, g.date).blocks.find(x => P.blockStatus(S, g.date, x) !== "done" && x.drills.length);
+      if (nx) setTimeout(() => startGuide(g.date, nx, true), 900);
+    }
   }
 
 
@@ -1294,7 +1332,7 @@
     $$(".chart .hit").forEach(c => c.onclick = () => {
       const cap = c.closest(".chart-card").querySelector(".chart-cap");
       cap.textContent = `${shortDate(c.dataset.d)}: ${c.dataset.v}`;
-    });
+    });    foldCards(el, ["This week", "Streaks", "Your streaks", "Personal bests"]);
   }
 
   function streaksHTML(today) {
@@ -1558,7 +1596,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.19.1, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.20.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
@@ -1572,7 +1610,7 @@
     bindWeatherSettings();
     $("#exportBtn").onclick = exportData;
     $("#importBtn").onclick = () => $("#importFile").click();
-    $("#importFile").onchange = importData;
+    $("#importFile").onchange = importData;    foldCards($("#view-profile"), ["Programme"]);
   }
   function levelsHTML() {
     const lv = P.levels(S);

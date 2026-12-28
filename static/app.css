@@ -467,3 +467,34 @@ body.coach { padding-bottom: 24px; }
 .chart .ref-goal { stroke: var(--green); }
 .hcp-card .hero b { font-size: 48px; }
 .hcp-del { background: none; border: 0; color: var(--ink3); font-size: 16px; padding: 0 2px 0 4px; }
+
+/* ---------- easier Today (v0.20) ---------- */
+.go { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; background: var(--green); color: var(--paper); border: 0; border-radius: 12px; padding: 16px 18px; margin: 0 0 12px; text-align: left; }
+.go b { font: 800 26px var(--cond); font-variation-settings: "wdth" 80; line-height: 1.05; }
+.go span { font-size: 15px; opacity: .9; }
+.go.done { background: var(--paper); color: var(--ink); border: 1.5px solid var(--green); }
+.go.done b { color: var(--green); }
+.ci-done { padding: 10px 16px; }
+.ci-done .ci-line { margin: 0; color: var(--ink); }
+.ci-done .ci-line b { margin-right: 6px; color: var(--green); }
+.ci-done p.small { margin: 6px 0 0; }
+.carry { padding: 10px 16px; }
+.carry .carry-h { margin: 0 0 2px; color: var(--ink); }
+.carry ul { margin: 0; padding-left: 18px; }
+.block-sub { margin: 4px 0 0; color: var(--ink3); font-size: 15px; }
+.block-acts { align-items: center; gap: 16px; }
+.block-acts .primary { flex: 0 0 auto; min-width: 120px; }
+.block-acts .link-btn { flex: 0 0 auto; }
+.muted-link { color: var(--ink3); }
+.block[data-st="done"] .drills, .block[data-st="done"] .dose, .block[data-st="done"] .block-note { display: none; }
+.block[data-st="done"] .block-head h3 { color: var(--ink3); text-decoration: line-through; text-decoration-thickness: 2px; }
+/* folding cards (Profile, Stats, Library) */
+.card.fold > .fold-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; background: none; border: 0; padding: 0; text-align: left; color: var(--ink); cursor: pointer; }
+.card.fold > .fold-head h3 { margin: 0; }
+.card.fold > .fold-head::after { content: "+"; font: 700 24px var(--cond); color: var(--green); }
+.card.fold.open > .fold-head::after { content: "–"; }
+.card.fold.open > .fold-head { margin-bottom: 8px; }
+.card.fold:not(.open) > :not(.fold-head) { display: none !important; }
+.lib-item span { display: none; }
+.lib-item { padding-top: 11px; padding-bottom: 11px; }
+.day-info .day-what { color: var(--ink); font-weight: 600; }

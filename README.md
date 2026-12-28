@@ -2,6 +2,13 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.20.0: easier to use and look at
+- Today has one big Start session button that runs every block in order, one after another.
+- Once you've saved the check-in, it shrinks to one line, with Change to edit it.
+- Blocks are simpler: just the minutes and one Start button, with "Mark done" and "Skipped it" as plain links. Finished blocks fold away. The level and area tags and the footer hint are gone.
+- Week rows show the day type, the minutes and the areas covered.
+- Profile, Stats and the food guide fold into headings you tap to open. Library rows show just the drill name.
+
 ## v0.19.1
 - New sim bay drills: a 5-minute warm-up, the 30-minute closest to the pin game, and a 20-minute long-club session (4 balls each from 6-iron through to driver). Each one has a score to log.
 - Today, 28 December, is set to the Swingers session. Sessions planned for a specific day live in GBData.PLANNED and replace the normal plan for that date.
