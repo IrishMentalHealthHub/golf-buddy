@@ -167,6 +167,15 @@
     D({ id: "fairway-finder", name: "Fairway finder", area: "long", where: "range", mins: 15, stage: "game",
       how: "Pick two range markers as a fairway. Driver, full routine each ball. Combine-style scoring.",
       score: "% in the fairway out of 14", src: SRC.combine }),
+    // ---------- sim bay (e.g. Swingers: an hour, unlimited balls) ----------
+    D({ id: "sim-warm", name: "Sim bay warm-up", area: "wedges", where: "any", mins: 5, stage: "both",
+      how: "5 minutes. 10 easy half swings with a wedge, then 5 three-quarter wedges at a target. Ball first, smooth tempo. No scoring yet.", src: SRC.combine }),
+    D({ id: "sim-ctp", name: "Sim closest to the pin", area: "wedges", where: "any", mins: 30, stage: "game",
+      how: "Closest to the pin game on the sim (about 40 to 170 yards). Each target gives you 5 chances to reach the score needed to move on. Full routine on every ball: pick the club, see the shot, one breath, commit. Play for as many points as you can in 30 minutes. If you play more than one game, log your best. Write down the yardage where you got stuck.",
+      score: "Points (sim closest to the pin, best game)", src: SRC.donaldVar }),
+    D({ id: "sim-long", name: "Sim long-club session", area: "long", where: "any", mins: 20, stage: "game",
+      how: "20 minutes, 4 balls each, in this order: 6-iron, 5-iron, 4-iron, hybrid, fairway wood, driver. Full routine on every ball. A ball scores if it finishes inside the sim fairway, or inside 10 yards of the target line for the irons. Ball first, and for the hybrid and wood, think about getting the ball up.",
+      score: "On target out of 24", src: SRC.combine }),
     D({ id: "speed-sticks", name: "Low-volume overspeed", area: "speed", where: "any", mins: 10, stage: "both",
       how: "About 30 max-intent swings, rest about 2 minutes every 10. Twice a week, after the warm-up. Lower volume matched higher volume in trials.",
       score: "Top speed (mph)", src: SRC.overspeed }),
@@ -562,7 +571,14 @@
 
   const CLUBS = ["Driver", "3-wood", "Hybrid", "4-iron", "5-iron", "6-iron", "7-iron", "8-iron", "9-iron", "PW", "GW", "SW", "LW"];
 
-  const api = { SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, FUEL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
+  // Sessions set for a specific day on request (these win over the normal plan for that date).
+  const PLANNED = {
+    "2026-12-28": { title: "Swingers sim bay · first night", blocks: [
+      ["warm", "wedges", "Warm-up: easy wedges", 5, ["sim-warm"]],
+      ["ctp", "wedges", "Closest to the pin game", 30, ["sim-ctp"], "Pick a points score to beat before you start. Log your best game's points and where you got stuck."],
+      ["long", "long", "Long clubs: 6-iron to driver", 20, ["sim-long"], "4 balls each: 6, 5, 4-iron, hybrid, wood, driver. Log how many were on target out of 24."] ] },
+  };
+  const api = { PLANNED, SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, FUEL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBData = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

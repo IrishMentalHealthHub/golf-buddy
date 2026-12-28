@@ -477,6 +477,11 @@
     const blocks = [];
     const base = { date, type, week: w, blockNo: b, weekInBlock: wib, phase, block: blockName(w), level, kiranWeek: kiranWeek(s, w) };
 
+    const planned = G.PLANNED && G.PLANNED[date];
+    if (planned) {
+      for (const [id, area, title, mins, drills, note] of planned.blocks) blocks.push(B(id, area, title, mins, drills, note ? { note } : null));
+      return finish({ ...base, planned: true, title: planned.title, blocks });
+    }
     if (type === "night") {
       // Nights come in runs. Night 1: you're still on a normal body clock, so a short range hour early on.
       // Later nights: it depends on how you slept. Wrecked = sleep only; some energy = an optional short session.

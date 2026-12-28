@@ -3,6 +3,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const P = require("../static/plan.js");
 const G = require("../static/data.js");
+// Day-specific planned sessions are real dates; keep them out of the generic tests.
+const PLANNED0 = { ...G.PLANNED }; for (const k of Object.keys(G.PLANNED)) delete G.PLANNED[k];
 
 const START = "2026-12-21"; // a Monday
 function fresh(week) {
@@ -763,4 +765,15 @@ test("handicap index: plus handicaps, WHS range, sorted history, sync and coach 
   const m = P.normState(P.mergeStates(s, b2));
   assert.equal(P.handicapList(m).length, 3); assert.equal(m.hcpGoal.value, 5);
   assert.equal(P.coachSnapshot(m, "2026-12-25").handicap.history.length, 3);
+});
+
+test("a planned day (Swingers sim bay) replaces the normal session", () => {
+  Object.assign(G.PLANNED, PLANNED0);
+  const s = fresh();
+  s.dayTypes["2026-12-28"] = { v: "night", t: 1 };
+  const x = P.session(s, "2026-12-28");
+  for (const k of Object.keys(G.PLANNED)) delete G.PLANNED[k];
+  assert.match(x.title, /Swingers/);
+  assert.deepEqual(x.blocks.map(b => b.drills[0]), ["sim-warm", "sim-ctp", "sim-long"]);
+  assert.equal(x.mins, 55);
 });

@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.19.1
+- New sim bay drills: a 5-minute warm-up, the 30-minute closest to the pin game, and a 20-minute long-club session (4 balls each from 6-iron through to driver). Each one has a score to log.
+- Today, 28 December, is set to the Swingers session. Sessions planned for a specific day live in GBData.PLANNED and replace the normal plan for that date.
+
 ## v0.19.0
 - Night runs: the first night of a run gives you a one-hour range session in the morning (strike, wedges to the number, driver fairways), with no gym or speed work.
 - Later nights depend on your check-in. If you slept badly it's recovery only. If you have some energy, you get an optional short session that rotates between range, chipping and putting, and a few holes.
