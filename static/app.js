@@ -93,6 +93,43 @@
       ${tgt ? `<p class="brief-tgt">${esc(tgt)}${d && d.score ? `. Log: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</p>` : ""}
     </div>`;
   }
+
+  // ---- shot-by-shot entry: type each shot, the app works out the score ----
+  function hasShots(id) { try { return !!(window.GBMissions && GBMissions.shotList(id, { date: selDate })); } catch (e) { return false; } }
+  function openShots(id, date, onSave) {
+    const L = GBMissions.shotList(id, { date }); if (!L) return;
+    const d = P.byId[id], k = P.logKey(date, id), prev = S.logs[k] || {};
+    const shots = L.reps.map((_, i) => prev.shots && prev.shots[i] != null ? String(prev.shots[i]) : "");
+    $("#shotName").textContent = d.name;
+    const unit = r => r.input === "ft" ? "ft" : r.unit || "";
+    const row = (r, i) => r.input === "yes"
+      ? `<div class="shot-row"><span>${esc(r.label)}</span><div class="yn">
+          <button type="button" data-shot="${i}" data-v="1" aria-pressed="${shots[i] === "1"}">${esc(r.ok)}</button>
+          <button type="button" data-shot="${i}" data-v="0" aria-pressed="${shots[i] === "0"}">${esc(r.no)}</button></div></div>`
+      : `<label class="shot-row"><span>${esc(r.label)}</span><span class="shot-inp"><input inputmode="decimal" data-shot="${i}" value="${esc(shots[i])}" aria-label="${esc(r.label)}">${unit(r) ? `<i>${esc(unit(r))}</i>` : ""}</span></label>`;
+    const body = $("#shotBody");
+    body.innerHTML = `<p class="shot-live" id="shotLive"></p><div class="shot-list">${L.reps.map(row).join("")}</div>
+      <button type="button" class="primary wide" id="shotSave">Save shots</button>`;
+    const live = () => {
+      const v = GBMissions.shotScore(id, { date }, shots), n = shots.filter(x => x !== "").length;
+      $("#shotLive").innerHTML = `<b>${v == null ? "–" : esc(String(v))}</b> ${esc(d.score)}<br><span>${n} of ${shots.length} shots entered</span>`;
+    };
+    body.oninput = e => { const i = e.target.dataset.shot; if (i == null) return; shots[+i] = e.target.value.trim(); live(); };
+    body.onclick = e => {
+      const b = e.target.closest("[data-shot][data-v]");
+      if (b) { const i = +b.dataset.shot; shots[i] = shots[i] === b.dataset.v ? "" : b.dataset.v; b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(shots[i] === x.dataset.v))); live(); return; }
+      if (e.target.id === "shotSave") {
+        const v = GBMissions.shotScore(id, { date }, shots), p0 = S.logs[k] || {};
+        S.logs[k] = { ...p0, shots: shots.slice(), score: v == null ? (p0.score || "") : String(v), done: v != null ? true : !!p0.done, t: now(p0) };
+        commit(); closeSheet("shotScrim");
+        const pb = v != null ? P.personalBest(S, id, date) : null;
+        toast(pb && pb.isNew ? `New best on ${d.name}: ${pb.score}` : v == null ? "Shots saved" : `Saved: ${v}`);
+        if (onSave) onSave(v);
+      }
+    };
+    live(); openSheet("shotScrim");
+    const first = body.querySelector("input[data-shot]"); if (first && !shots.some(x => x !== "")) setTimeout(() => first.focus(), 250);
+  }
   // ======================= Today =======================
   function renderToday() {
     const el = $("#view-today");
@@ -192,6 +229,7 @@
         <button type="button" class="check" aria-pressed="${!!lg.done}" aria-label="Done: ${esc(d.name)}" data-act="tick" data-drill="${id}" data-block="${esc(blk.id)}">${TICK}</button>
         <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? `. Log: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</span></button>
         ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
+        ${hasShots(id) ? `<button type="button" class="shots-btn" data-act="shots" data-drill="${id}">${lg.shots && lg.shots.some(x => x !== "") ? `Shots entered: ${lg.shots.filter(x => x !== "").length} of ${lg.shots.length}. Edit` : "Enter each shot"}</button>` : ""}
         ${lg.done ? "" : briefHTML(id, selDate, blk, true)}
       </li>`;
     }).join("");
@@ -237,6 +275,7 @@
     }
     if (act === "drill") return openDrill(t.dataset.drill);
     if (act === "checkin") { ciEdit = false; return saveCheckin(); }
+    if (act === "shots") return openShots(t.dataset.drill, selDate);
     if (act === "blkfold") { const k = selDate + "|" + t.dataset.block, a = t.closest(".block"); const o = a.dataset.open !== "true"; blkOpen[k] = o; a.dataset.open = String(o); t.setAttribute("aria-expanded", String(o)); return; }
     if (act === "ciedit") { ciEdit = true; return renderToday(); }
     if (act === "ciclose") { ciEdit = false; return renderToday(); }
@@ -529,7 +568,7 @@
       </div>
       <div class="g-reps"><span>Reps</span><button type="button" class="ghost" id="gRepM" aria-label="One rep fewer">−</button><b id="gReps">${g.reps}</b><button type="button" class="primary" id="gRepP" aria-label="One more rep">+1</button></div>
       ${st.gym ? `<div class="g-rest"><span>Rest timer</span>${[60, 90, 120, 180].map(r => `<button type="button" class="chip" data-rest="${r}">${r < 120 ? r + " s" : r / 60 + " min"}</button>`).join("")}</div>` : ""}
-      ${st.score ? `<div class="field g-score"><label for="gScore">${esc(st.score)}</label><input id="gScore" inputmode="decimal" value="${esc(g.scores[st.id] ?? "")}" placeholder="score"></div>` : ""}
+      ${st.score ? `<div class="field g-score"><label for="gScore">${esc(st.score)}</label><input id="gScore" inputmode="decimal" value="${esc(g.scores[st.id] ?? "")}" placeholder="score">${GBMissions && GBMissions.shotList(st.id, { date: g.date }) ? `<button type="button" class="shots-btn" id="gShots">Enter each shot</button>` : ""}</div>` : ""}
       ${briefHTML(st.id, g.date, g.blk) || `<p class="g-howtxt">${esc(st.how)}</p>`}
       <div class="g-nav">
         <button type="button" class="ghost" id="gPrev" ${g.i === 0 ? "disabled" : ""}>Back</button>
@@ -544,6 +583,7 @@
     const startTimer = () => { if (g.timer) return; g.running = true; g.timer = setInterval(tick, 1000); wake(true); };
     const stopTimer = () => { clearInterval(g.timer); g.timer = null; g.running = false; const b = $("#gPlay"); if (b) b.textContent = "Start"; };
     const keepScore = () => { const i = $("#gScore"); if (i) g.scores[st.id] = i.value.trim(); };
+    const gs = $("#gShots"); if (gs) gs.onclick = () => openShots(st.id, g.date, v => { if (v != null) { g.scores[st.id] = String(v); const i = $("#gScore"); if (i) i.value = v; } });
     $("#gPlay").onclick = () => { if (g.running) stopTimer(); else { if (g.left <= 0) g.left = st.secs; startTimer(); $("#gPlay").textContent = "Pause"; } };
     $("#gPlus").onclick = () => { g.left += 60; tick(); g.left++; };
     $("#gMinus").onclick = () => { g.left = Math.max(0, g.left - 60); $("#gTime").textContent = mmss(g.left); };
@@ -1623,7 +1663,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.25.0, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.26.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

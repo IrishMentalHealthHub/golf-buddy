@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.26.0: enter each shot
+- "Enter each shot" on any drill that's scored shot by shot: type feet from the pin, tap Hit or Missed, or type strokes, and the app works out the average or the total live. You can save part-way and come back.
+- It works on Today and in guided mode, and the shots are kept with the log.
+
 ## v0.25.0: 120-ball range catch-up
 - Monday's range session rebuilt for a range with a 120-ball bucket and a set-your-own-yardage closest to the pin: a 10-ball warm-up, 30 wedges (40 to 90 yards), 25 irons (100 to 180), 15 long irons to greens, 25 driver, wood and hybrid to fairways, then a 15-ball one-ball finisher.
 - It's on Tuesday 29 December as "Catch-up", and on Monday 28 so you can look back at it.

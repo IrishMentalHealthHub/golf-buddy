@@ -256,7 +256,24 @@
     return { objective: m.objective, setup: (m.setup || []).filter(Boolean), steps, scored: !!(G.DRILLS.find(d => d.id === drillId) || {}).score, better: m.better };
   }
 
-  const api = { brief, plan, nextRep, state, total, scoreOf, points, target, beats, scripted: Object.keys(S) };
+  // Shot-by-shot entry: only for fixed missions where every rep is a distance, a number or a yes/no.
+  function shotList(drillId, ctx = {}) {
+    const m = plan(drillId, ctx);
+    if (!m || m.mode !== "fixed" || !m.reps.length) return null;
+    if (!m.reps.every(r => ["ft", "yes", "num"].includes(r.input))) return null;
+    if (!(G.DRILLS.find(d => d.id === drillId) || {}).score) return null;
+    return { m, reps: m.reps };
+  }
+  // Score from what's been entered so far (blanks skipped).
+  function shotScore(drillId, ctx, shots) {
+    const L = shotList(drillId, ctx); if (!L) return null;
+    const res = L.reps.map((r, i) => ({ input: r.input, v: shots[i] === "" || shots[i] == null ? null : Number(shots[i]) })).filter(x => x.v != null && !Number.isNaN(x.v));
+    if (!res.length) return null;
+    const v = L.m.score(res, state(L.m, res));
+    return v == null || Number.isNaN(v) ? null : Math.round(v * 10) / 10;
+  }
+
+  const api = { shotList, shotScore, brief, plan, nextRep, state, total, scoreOf, points, target, beats, scripted: Object.keys(S) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBMissions = api;
 })(typeof window !== "undefined" ? window : globalThis);

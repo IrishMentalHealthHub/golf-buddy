@@ -806,3 +806,13 @@ test("venues: each block says where it happens", () => {
   const v = P.dayVenues(P.session(s, "2026-12-30"));
   assert.ok(v.length >= 2 && !v.includes("any"));
 });
+
+test("shot-by-shot entry works out the score", () => {
+  const M = require("../static/missions.js");
+  assert.ok(M.shotList("r120-wedge"));
+  assert.equal(M.shotScore("r120-wedge", {}, ["10", "20", "", "30"]), 20);
+  assert.equal(M.shotScore("r120-fw", {}, ["1", "0", "1", "1"]), 3);
+  assert.equal(M.shotScore("seal-deal", {}, ["2", "3", "1"]), 6);
+  assert.equal(M.shotList("coin"), null);
+  assert.equal(M.shotList("k-flow"), null);
+});
