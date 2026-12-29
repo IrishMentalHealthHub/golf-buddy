@@ -22,7 +22,7 @@
   window.addEventListener("storage", e => { if (e.key === KEY) { S = loadState(); render(); } });
 
   // ======================= UI state =======================
-  let ciEdit = false;
+  let ciEdit = false; const blkOpen = {};
   let view = "today", selDate = todayISO(), weekOffset = 0, libArea = "all", libQuery = "";
   let missCtx = null, typeDate = null;
 
@@ -72,6 +72,21 @@
       card.classList.add("fold"); card.classList.toggle("open", open);
       btn.onclick = () => { const o = !card.classList.contains("open"); card.classList.toggle("open", o); btn.setAttribute("aria-expanded", String(o)); foldOpen[key] = o; };
     });
+  }
+
+  // ---- plain "what to do" brief for a drill ----
+  function briefHTML(id, date, blk) {
+    const M = window.GBMissions; if (!M) return "";
+    let b; try { b = M.brief(id, { date, phaseDose: blk && blk.dose }); } catch (e) { return ""; }
+    if (!b) return "";
+    const pb = P.personalBest(S, id), d = P.byId[id];
+    const tgt = pb && pb.best ? `Beat ${pb.best.score} (your best)` : d && d.score ? "First go: this sets your benchmark" : "";
+    return `<div class="brief">
+      ${d && b.objective !== d.name ? `<p class="brief-obj">${esc(b.objective)}</p>` : ""}
+      ${b.setup.length ? `<h4>Set up</h4><ul>${b.setup.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <h4>Do this</h4><ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      ${tgt ? `<p class="brief-tgt">${esc(tgt)}${d && d.score ? `. Log: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</p>` : ""}
+    </div>`;
   }
   // ======================= Today =======================
   function renderToday() {
@@ -123,9 +138,9 @@
       <div class="card carry"><p class="carry-h"><b>Catch up if you can</b></p>
       <ul>${carry.map(x => `<li><b>${esc(x.block.title)}</b>, ${esc(fmt(x.date, { weekday: "long" }))} (${esc(P.REASONS[x.reason].toLowerCase())})
         <button type="button" class="link-btn" data-act="madeup" data-date="${x.date}" data-block="${esc(x.block.id)}">Done now</button></li>`).join("")}</ul></div>` : "";
-    const blocks = sess.blocks.map(blk => blockHTML(blk)).join("");
-    const fuel = fuelToday(sess);
     const next = sess.blocks.find(b => P.blockStatus(S, selDate, b) !== "done" && b.drills.length);
+    const blocks = sess.blocks.map(blk => blockHTML(blk, next && next.id === blk.id)).join("");
+    const fuel = fuelToday(sess);
     const allDone = sess.blocks.length && !next;
     const go = !sess.blocks.length ? "" : allDone
       ? `<div class="go done"><b>Session done</b><span>Nice work. Log any scores you haven't yet.</span></div>`
@@ -158,8 +173,10 @@
       <p class="strip-foot"><span>${done} of ${sess.blocks.length} done</span><span>minutes per block</span></p></div>`;
   }
 
-  function blockHTML(blk) {
+  function blockHTML(blk, isNext) {
     const st = P.blockStatus(S, selDate, blk);
+    const fk = selDate + "|" + blk.id;
+    const open = fk in blkOpen ? blkOpen[fk] : !!isNext && st !== "done";
     const rec = S.blocks[P.blockKey(selDate, blk.id)];
     const stTag = st ? `<span class="status ${st}">${{ done: "Done", partial: "Partly done", missed: "Missed" }[st]}${rec && rec.reason ? ": " + esc(P.REASONS[rec.reason].toLowerCase()) : ""}</span>` : "";
     const drills = blk.drills.map(id => {
@@ -171,10 +188,11 @@
         ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
       </li>`;
     }).join("");
-    return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}">
+    return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}" data-open="${open}">
       <div class="block-head">
-        <div class="spread"><h3>${esc(blk.title)}</h3>${stTag}</div>
-        <p class="block-sub">${blk.mins} min${blk.optional ? ". Optional, only if you have energy" : ""}${blk.phaseLabel ? `. ${esc(blk.phaseLabel)}` : ""}${blk.roundFocus ? `. Extra time: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}` : ""}</p>
+        <button type="button" class="blk-toggle" data-act="blkfold" data-block="${esc(blk.id)}" aria-expanded="${open}"><span class="spread"><h3>${isNext && st !== "done" ? '<small class="up-next">Up next</small>' : ""}${esc(blk.title)}</h3>${stTag || '<span class="blk-plus" aria-hidden="true"></span>'}</span>
+        <span class="blk-peek">${blk.mins} min. ${esc(blk.drills.map(id => (P.byId[id] || {}).name).filter(Boolean).join(", "))}</span></button>
+        <p class="block-sub blk-body">${blk.mins} min${blk.optional ? ". Optional, only if you have energy" : ""}${blk.phaseLabel ? `. ${esc(blk.phaseLabel)}` : ""}${blk.roundFocus ? `. Extra time: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}` : ""}</p>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
         ${blk.progression ? `<div class="dose">${esc(G.PROGRESSION)}</div>` : ""}
         ${blk.note ? `<p class="block-note warn">${esc(blk.note)}</p>` : ""}
@@ -212,6 +230,7 @@
     }
     if (act === "drill") return openDrill(t.dataset.drill);
     if (act === "checkin") { ciEdit = false; return saveCheckin(); }
+    if (act === "blkfold") { const k = selDate + "|" + t.dataset.block, a = t.closest(".block"); const o = a.dataset.open !== "true"; blkOpen[k] = o; a.dataset.open = String(o); t.setAttribute("aria-expanded", String(o)); return; }
     if (act === "ciedit") { ciEdit = true; return renderToday(); }
     if (act === "ciclose") { ciEdit = false; return renderToday(); }
     if (act === "session") { const sess = P.session(S, selDate); const nx = sess.blocks.find(b => P.blockStatus(S, selDate, b) !== "done" && b.drills.length); if (nx) startGuide(selDate, nx, true); return; }
@@ -395,8 +414,9 @@
     $("#drillName").textContent = d.name;
     const hist = P.history(S, id);
     $("#drillBody").innerHTML = `
-      <div class="block-meta"><span class="tag">${esc(G.AREAS[d.area])}</span><span class="tag">${d.mins} min</span>${d.pillar ? `<span class="tag gold">Coach pillar: ${esc(d.pillar)}</span>` : ""}</div>
-      <div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>
+      <p class="block-sub">${d.mins} min. ${esc(G.AREAS[d.area])}</p>
+      ${briefHTML(id, selDate) || `<div class="drill-sec"><h4>How</h4><p>${esc(d.how || "Follow the sets and reps on your session card.")}</p></div>`}
+      <details class="fuel"><summary>Why and more detail</summary><p>${esc(d.how || "")}</p></details>
       ${d.score ? `<div class="drill-sec"><h4>Score</h4><p>${esc(d.score)}. ${d.better === "low" ? "Lower is better" : "Higher is better"}</p></div>` : ""}
       ${(() => { const L = G.LEVELS.find(x => x.test === id); return L ? `<div class="drill-sec"><h4>Level pass marks</h4><p>${L.marks.map((m, i) => `L${i + 1}: ${L.better === "low" ? "≤" : "≥"}${m}`).join(", ")}</p><p class="small muted">${esc(L.basis)}</p></div>` : ""; })()}
       ${hist.length ? `<div class="drill-sec"><h4>Your best</h4><p><b>${esc(P.personalBest(S, id).best.score)}</b> on ${esc(fmt(P.personalBest(S, id).best.date, { day: "numeric", month: "short" }))}</p></div>` : ""}
@@ -503,7 +523,7 @@
       <div class="g-reps"><span>Reps</span><button type="button" class="ghost" id="gRepM" aria-label="One rep fewer">−</button><b id="gReps">${g.reps}</b><button type="button" class="primary" id="gRepP" aria-label="One more rep">+1</button></div>
       ${st.gym ? `<div class="g-rest"><span>Rest timer</span>${[60, 90, 120, 180].map(r => `<button type="button" class="chip" data-rest="${r}">${r < 120 ? r + " s" : r / 60 + " min"}</button>`).join("")}</div>` : ""}
       ${st.score ? `<div class="field g-score"><label for="gScore">${esc(st.score)}</label><input id="gScore" inputmode="decimal" value="${esc(g.scores[st.id] ?? "")}" placeholder="score"></div>` : ""}
-      <details class="fuel g-how"><summary>How to do it</summary><p>${esc(st.how)}</p></details>
+      ${briefHTML(st.id, g.date, g.blk) || `<p class="g-howtxt">${esc(st.how)}</p>`}
       <div class="g-nav">
         <button type="button" class="ghost" id="gPrev" ${g.i === 0 ? "disabled" : ""}>Back</button>
         <button type="button" class="primary" id="gNext">${last ? "Finish block" : "Next drill"}</button>
@@ -1596,7 +1616,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.20.0, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.21.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });

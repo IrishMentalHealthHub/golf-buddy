@@ -777,3 +777,14 @@ test("a planned day (Swingers sim bay) replaces the normal session", () => {
   assert.deepEqual(x.blocks.map(b => b.drills[0]), ["sim-warm", "sim-ctp", "sim-long"]);
   assert.equal(x.mins, 55);
 });
+
+test("every drill has a plain brief with steps", () => {
+  const M = require("../static/missions.js");
+  for (const d of G.DRILLS) {
+    const b = M.brief(d.id, { date: "2026-12-29" });
+    assert.ok(b && b.steps.length, d.id);
+    assert.ok(b.steps.length <= 12, d.id);
+    for (const st of b.steps) assert.ok(!/\?$/.test(st.trim()), d.id + ": " + st);
+  }
+  assert.match(M.brief("line-drill").steps[0], /30 × 8-iron/);
+});

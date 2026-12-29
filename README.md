@@ -2,6 +2,11 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.21.0: plain reading
+- On Today, only the "Up next" block is open. Every other block shows one line with its minutes and drill names, and opens when you tap it.
+- Each drill now has a plain brief: the objective, the setup and numbered "Do this" steps (for example "30 × 8-iron off the line. Counts if: on or past"), plus your best score to beat. The briefs come from the rep-by-rep scripts in missions.js.
+- Guided mode shows the brief right away instead of hiding it under "How to do it".
+
 ## v0.20.0: easier to use and look at
 - Today has one big Start session button that runs every block in order, one after another.
 - Once you've saved the check-in, it shrinks to one line, with Change to edit it.

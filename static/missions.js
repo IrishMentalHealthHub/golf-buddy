@@ -43,7 +43,7 @@
   S["tiger-gate"] = () => ({ objective: "Start every putt on line through a gate just wider than the putter.", setup: ["Two tees just wider than the putter head, a ball's width in front of the ball.", "4 feet from the hole, straight putt."],
     reps: [...[...Array(20)].map((_, i) => yes(`Right hand only, putt ${i + 1} of 20`, "Right hand only. Through the gate without touching?", "Clean", "Touched")), ...[...Array(20)].map((_, i) => yes(`Both hands, putt ${i + 1} of 20`, "Both hands. Through the gate clean? (this half is your score)", "Clean", "Touched")), done("Finish", "5 lag putts from 30 feet to reset your pace.")],
     score: r => made(r.slice(20, 40)) });
-  S["six5433"] = () => { const plan = [[6, "4–7 ft"], [5, "8–11 ft"], [4, "11–17 ft"], [3, "17–30 ft"]]; const reps = []; let n = 0; for (const [c, d] of plan) for (let i = 0; i < c; i++) reps.push(yes(`Putt ${++n} of 18`, `${d}, ${spots(n)}. New spot every putt.`, "Holed", "Missed"));
+  S["six5433"] = () => { const plan = [[6, "4–7 ft"], [5, "8–11 ft"], [4, "11–17 ft"], [3, "17–30 ft"]]; const reps = []; let n = 0; for (const [c, d] of plan) for (let i = 0; i < c; i++) reps.push(yes(`Putt ${++n} of 18: ${spots(n)}`, `${d}. New spot and a different break every putt.`, "Holed", "Missed"));
     return { objective: "Hole as many as you can: 18 putts, each from a new spot.", setup: ["Practice green with a mix of breaks.", "Full routine on every putt."], reps, score: made }; };
   S["coin"] = () => ({ objective: "Roll over the coin 10 times in as few putts as possible.", setup: ["Coin on the green 5 feet away, straight putt."], mode: "until", goal: 10,
     rep: i => yes(`Putt ${i}`, "Roll the ball over the coin.", "Over it", "Missed"), score: r => r.length });
@@ -136,7 +136,7 @@
   // ---- step-by-step for drills without a score ----
   function steps(d) {
     const parts = d.id === "k-4step" ? ["Backswing: pause at the top.", "Down: pause as the hands reach hip height.", "Left: pause with pressure into the lead side.", "Drive: through to the finish.", "Blend all four into one motion, slow.", "Blend at speed: 5 reps."]
-      : (d.how || "").split(/(?<=[.!?])\s+|,\s(?=[A-Z0-9])/).map(x => x.trim()).filter(x => x.length > 3);
+      : (d.how || "").split(/(?<=[.!?])\s+|,\s(?=[A-Z][a-z])/).map(x => x.trim()).filter(x => x.length > 3 && !/\b(stud(y|ies)|research|evidence|shown|showed|according|in trials?|per cent|percent)\b/i.test(x));
     const list = parts.length ? parts : [d.how || d.name];
     return { objective: d.name, setup: [], reps: list.map((p, i) => done(`Step ${i + 1} of ${list.length}`, p)), score: () => null };
   }
@@ -206,7 +206,37 @@
   }
   const beats = (m, v, t) => v != null && t != null && (m.better === "low" ? v < t.value : v > t.value);
 
-  const api = { plan, nextRep, state, total, scoreOf, points, target, beats, scripted: Object.keys(S) };
+  // A short, readable brief: objective, setup, and numbered steps (repeated reps grouped).
+  function brief(drillId, ctx = {}) {
+    const m = plan(drillId, ctx);
+    if (!m) return null;
+    let steps = [];
+    if (m.mode === "fixed") {
+      const yd = m.reps.map(r => (/^(\d+) yards\b/.exec(r.do) || [])[1]);
+      if (m.reps.length > 4 && yd.every(Boolean)) {
+        steps = [`${m.reps.length} balls, one at a time, in this order (yards): ${yd.join(", ")}.`, "Log how many feet each one finishes from the number. Guided mode calls each one."];
+      } else {
+        const clean = t => t.replace(/\s*\([^)]*score[^)]*\)/i, "").split(/(?<=[.!?])\s+/).filter(x => !/\?$/.test(x.trim()) && !/counts\.?$/i.test(x.trim())).join(" ").trim();
+        const groups = [];
+        for (const r of m.reps) { const g = groups[groups.length - 1]; if (g && g.do === r.do) g.n++; else groups.push({ do: r.do, label: r.label, r, n: 1 }); }
+        const said = new Set();
+        steps = groups.map(g => {
+          const what = clean(g.do) || g.label;
+          const label = g.label.replace(/^(Step|Putt|Spot|Ball|Hole|Drive|Call|Window|Chip|Brush|Splash|Set|Pair|Jump|Throw|Max drive) \d+ of \d+(: |$)/, "").replace(/^(Set|Pair) \d+, /, "");
+          const counts = g.r.input === "yes" ? ` Counts if: ${g.r.ok.toLowerCase()}.` : g.r.input === "ft" ? " Log feet from the target." : g.r.input === "num" && g.r.unit ? ` Log ${g.r.unit}.` : "";
+          const c = said.has(counts) ? "" : counts; said.add(counts);
+          return (g.n > 1 ? `${g.n} × ${what}` : label && !what.startsWith(label) ? `${label}: ${what}` : what) + c;
+        });
+      }
+      if (steps.length > 12) steps = [...steps.slice(0, 11), `…and ${steps.length - 11} more like this. Guided mode calls each one.`];
+    } else {
+      const first = m.mode === "ladder" ? m.next(state(m, [])) : m.rep(1);
+      steps = [first ? first.do.replace(/\s*\d+ of \d+ needed so far\.?/, "") : "", m.mode === "streak" ? "Keep going. A miss resets the count. Your best streak is the score." : m.mode === "until" ? "Keep going until you've made it 10 times. Fewer putts is better." : "Pass to move up a level. The level you reach is the score."].filter(Boolean);
+    }
+    return { objective: m.objective, setup: (m.setup || []).filter(Boolean), steps, scored: !!(G.DRILLS.find(d => d.id === drillId) || {}).score, better: m.better };
+  }
+
+  const api = { brief, plan, nextRep, state, total, scoreOf, points, target, beats, scripted: Object.keys(S) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.GBMissions = api;
 })(typeof window !== "undefined" ? window : globalThis);
