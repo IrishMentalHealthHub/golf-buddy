@@ -142,15 +142,24 @@
   }
   // ---- gym and home: set by set from the phase dose ----
   function sets(d, phaseDose) {
-    const src = d.how && /\d\s*×/.test(d.how) ? d.how : (phaseDose || "3 × 8–12");
-    const m = src.match(/(\d)(?:–(\d))?\s*(?:rounds\s*)?×\s*([\d–-]+(?:\s*m)?)/);
+    const MAIN = ["g-trapbar", "g-squat", "g-kbfs", "g-dbbench", "g-landmine", "g-row", "g-pullup"];
+    let dose = phaseDose || "3 × 8–12";
+    if (/;\s*accessories/i.test(dose)) { const [mainPart, acc] = dose.split(/;\s*accessories/i); dose = MAIN.includes(d.id) ? mainPart : "accessories" + acc; }
+    if (!/×/.test(dose)) { const r = /(\d)\s*rounds/.exec(dose); dose = r ? `${r[1]} × 3–5, heavy, then a fast throw or swing straight after` : "3 × 8–12, stop with 2–3 reps left"; }
+    if (/^Main lifts/i.test(dose) && !MAIN.includes(d.id) && !/accessories/i.test(dose)) dose = "3 × 6–8, controlled, stop with 2–3 reps left";
+    if (/fast throw or swing straight after/.test(dose) && !MAIN.includes(d.id)) dose = "3 × 8–10, controlled";
+    const src = d.how && /\d\s*×/.test(d.how) ? d.how : dose;
+    const m = src.match(/(\d)(?:–(\d))?\s*(?:rounds\s*)?×\s*([\d–-]+(?:\s*m\b)?)/);
     let n = m ? Number(m[2] || m[1]) : 3; const repTxt = m ? m[3] : "8–12";
     if (/half the sets/i.test(phaseDose || "")) n = Math.max(1, Math.ceil(n / 2));
     const left = (src.match(/(\d(?:–\d)?) reps? left|about (\d) reps left|\{rir\}/) || [])[0];
     const weighted = /kg/i.test(d.score || ""), power = /max intent|max height|max-intent|fast|explosive/i.test(src + (d.how || ""));
     const rest = power ? "Full rest, about 2 minutes" : weighted ? "Rest 2–3 minutes" : "Rest 60–90 seconds";
-    const reps = [...Array(n)].map((_, i) => ({ label: `Set ${i + 1} of ${n}`, do: `${repTxt} reps${left ? `, stop with ${left.replace("{rir}", "the planned").replace(/^about /, "")}` : ""}${power ? ", every rep max intent" : ""}. ${rest}.`, input: weighted ? "set" : /cm|s\)|\(s\)|seconds|hang/i.test(d.score || "") ? "num" : "done", unit: /cm/i.test(d.score || "") ? "cm" : /hang|\(s\)/i.test(d.score || "") ? "s" : undefined }));
-    return { objective: `${d.name}: ${n} sets of ${repTxt}.`, setup: [d.how || ""].filter(Boolean), reps, score: r => weighted ? best(r.map(x => ({ v: x.kg }))) : best(r) };
+    const doseSent = src.split(/(?<=\.)\s+|;\s*/).find(x => /×/.test(x)) || src;
+    const extra = (doseSent.replace(/\.$/, "").match(/×\s*[\d–-]+(?:\s*m\b)?\s*(?:reps)?,?\s*(.*)$/) || [])[1] || "";
+    const extraTxt = extra && !/reps? left|stop with/i.test(extra) ? `, ${extra.replace(/\.$/, "")}` : "";
+    const reps = [...Array(n)].map((_, i) => ({ label: `Set ${i + 1} of ${n}`, do: `${repTxt}${/m$/.test(repTxt) ? "" : " reps"}${extraTxt}${left && !/stop with/i.test(extraTxt) ? `, stop with ${left.replace("{rir}", "the planned").replace(/^about /, "")}` : ""}${power && !/max intent|fast/i.test(extraTxt) ? ", every rep max intent" : ""}.${/rest/i.test(extraTxt) ? "" : ` ${rest}.`}`, input: weighted ? "set" : /cm|s\)|\(s\)|seconds|hang/i.test(d.score || "") ? "num" : "done", unit: /cm/i.test(d.score || "") ? "cm" : /hang|\(s\)/i.test(d.score || "") ? "s" : undefined }));
+    return { objective: `${d.name}: ${n} sets of ${repTxt}.`, setup: d.how && src !== d.how ? [d.how] : d.how ? d.how.split(/(?<=\.)\s+/).filter(x => !/×/.test(x)) : [], reps, score: r => weighted ? best(r.map(x => ({ v: x.kg }))) : best(r) };
   }
 
   // Build the mission for a drill. ctx: { date, phaseDose }.

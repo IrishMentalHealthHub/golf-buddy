@@ -75,12 +75,17 @@
   }
 
   // ---- plain "what to do" brief for a drill ----
-  function briefHTML(id, date, blk) {
+  function briefHTML(id, date, blk, compact) {
     const M = window.GBMissions; if (!M) return "";
     let b; try { b = M.brief(id, { date, phaseDose: blk && blk.dose }); } catch (e) { return ""; }
     if (!b) return "";
     const pb = P.personalBest(S, id), d = P.byId[id];
     const tgt = pb && pb.best ? `Beat ${pb.best.score} (your best)` : d && d.score ? "First go: this sets your benchmark" : "";
+    if (compact) return `<div class="brief brief-c">
+      ${b.setup.length ? `<p class="brief-setup">${esc(b.setup.join(" "))}</p>` : ""}
+      <ol>${b.steps.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      ${tgt ? `<p class="brief-tgt">${esc(tgt)}</p>` : ""}
+    </div>`;
     return `<div class="brief">
       ${d && b.objective !== d.name ? `<p class="brief-obj">${esc(b.objective)}</p>` : ""}
       ${b.setup.length ? `<h4>Set up</h4><ul>${b.setup.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -187,6 +192,7 @@
         <button type="button" class="check" aria-pressed="${!!lg.done}" aria-label="Done: ${esc(d.name)}" data-act="tick" data-drill="${id}" data-block="${esc(blk.id)}">${TICK}</button>
         <button type="button" class="drill-name" data-act="drill" data-drill="${id}"><b>${esc(d.name)}</b><span>${d.mins} min${d.score ? `. Log: ${esc(d.score.charAt(0).toLowerCase() + d.score.slice(1))}` : ""}</span></button>
         ${d.score ? `<input class="score-inp" inputmode="decimal" placeholder="score" aria-label="Score for ${esc(d.name)}: ${esc(d.score)}" data-score="${id}" value="${esc(lg.score == null ? "" : lg.score)}">` : "<span></span>"}
+        ${lg.done ? "" : briefHTML(id, selDate, blk, true)}
       </li>`;
     }).join("");
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}" data-open="${open}">
@@ -1617,7 +1623,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.22.0, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.23.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
