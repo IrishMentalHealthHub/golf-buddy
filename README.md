@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.22.0: where each session happens
+- Every block now has a colour label saying where it happens: Range, Sim bay, Putting green, Chipping green, Course, Gym, Home or Anywhere.
+- Today shows "Where:" with every place you need for the day, and Week rows list the places instead of the areas.
+
 ## v0.21.1
 - Ladder drills now read as plain statements too.
 

@@ -788,3 +788,15 @@ test("every drill has a plain brief with steps", () => {
   }
   assert.match(M.brief("line-drill").steps[0], /30 × 8-iron/);
 });
+
+test("venues: each block says where it happens", () => {
+  assert.equal(P.venueOf(P.byId["line-drill"]), "range");
+  assert.equal(P.venueOf(P.byId["tiger-gate"]), "putt");
+  assert.equal(P.venueOf(P.byId["par36"]), "chip");
+  assert.equal(P.venueOf(P.byId["sim-ctp"]), "sim");
+  assert.equal(P.venueOf(P.byId["g-trapbar"]), "gym");
+  assert.equal(P.venueOf(P.byId["breath"]), "any");
+  const s = fresh(); s.dayTypes["2026-12-30"] = { v: "off", t: 1 };
+  const v = P.dayVenues(P.session(s, "2026-12-30"));
+  assert.ok(v.length >= 2 && !v.includes("any"));
+});

@@ -885,6 +885,27 @@
   }
 
 
+  // ---------- where each block happens ----------
+  const VENUES = { range: "Range", sim: "Sim bay", putt: "Putting green", chip: "Chipping green", course: "Course", gym: "Gym", home: "Home", any: "Anywhere" };
+  function venueOf(d) {
+    if (!d) return "any";
+    if (/^sim-/.test(d.id)) return "sim";
+    const w = d.where || "any";
+    if (w === "green") return d.area === "putting" || ["t-putt", "t-lag", "quiet-eye"].includes(d.id) ? "putt" : "chip";
+    return { range: "range", course: "course", gym: "gym", home: "home" }[w] || "any";
+  }
+  function blockVenue(blk) {
+    const n = {};
+    for (const id of blk.drills) { const v = venueOf(byId[id]); if (v !== "any") n[v] = (n[v] || 0) + 1; }
+    const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return top || "any";
+  }
+  function dayVenues(sess) {
+    const out = [];
+    for (const b of sess.blocks) { const v = blockVenue(b); if (v !== "any" && !out.includes(v)) out.push(v); }
+    return out;
+  }
+
   // ---------- calendar reminders ----------
   // Reminders become calendar events with alerts, so the phone's calendar fires them even when Golf Buddy is closed.
   const REMIND_DEFAULT = { checkin: "08:00", session: "10:00", review: "19:00", on: { checkin: true, session: true, review: true, round: true } };
@@ -1014,6 +1035,7 @@
     iso, parse, addDays, diffDays, weekday, mondayOf, DAY_TYPES, TYPE_ORDER, REASONS, CARRY,
     blankState, normState, mergeStates, fingerprint, typeSource, rosterType, rosterShift, cleanFeed, SHIFT_LABEL,
     progDay, weekIndex, weekStart, dayType, gymPhase, blockName, weekSlots, blockOf, weekInBlock, isTestWeek, levels, areaLevel, weakestArea, weekTests,
+    VENUES, venueOf, blockVenue, dayVenues,
     readiness, readinessLevel, session, coverage, strokesLost, SG_LABEL, coachSnapshot, personalBest, streaks, betterOf, guideSteps, reminderEvents, toICS, REMIND_DEFAULT, parseIndex, showIndex, handicapList, carries, gaps, playsLike, pickClub, kiranWeek, kiranStatus, weatherPlace, weatherLimits, OUTDOOR, eventList, eventContext, nextEvent, weekReview, roundList, roundNumbers, roundStats, roundFocus, logKey, blockKey, blockStatus, dayStatus, carryOvers, history, completion, byId,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

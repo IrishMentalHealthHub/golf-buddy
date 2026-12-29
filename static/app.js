@@ -100,6 +100,7 @@
         <p class="day-when">${esc(isToday ? "Today, " + fmt(selDate, { weekday: "long", day: "numeric", month: "long" }) : fmt(selDate))}</p>
         <h2 id="todayTitle">${esc(sess.preStart ? "No session yet" : mainTitle(sess.title))}</h2>
         <p class="day-sub">${esc(sess.preStart ? "Before your start date" : (sess.mins ? sess.mins + " min. " : "") + blockLine(sess))}</p>
+        ${!sess.preStart && P.dayVenues(sess).length ? `<p class="day-where"><b>Where:</b> ${P.dayVenues(sess).map(v => `<span class="venue" data-v="${v}">${esc(P.VENUES[v])}</span>`).join(" ")}</p>` : ""}
         <div class="day-nav">
           <button type="button" class="type-btn" data-act="type" aria-label="Change day type: ${esc(typeInfo.label)}">${esc(typeInfo.label)}<svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
           ${rosterTag(selDate)}
@@ -190,7 +191,7 @@
     }).join("");
     return `<article class="block" id="blk-${esc(blk.id)}" data-st="${st || ""}" data-open="${open}">
       <div class="block-head">
-        <button type="button" class="blk-toggle" data-act="blkfold" data-block="${esc(blk.id)}" aria-expanded="${open}"><span class="spread"><h3>${isNext && st !== "done" ? '<small class="up-next">Up next</small>' : ""}${esc(blk.title)}</h3>${stTag || '<span class="blk-plus" aria-hidden="true"></span>'}</span>
+        <button type="button" class="blk-toggle" data-act="blkfold" data-block="${esc(blk.id)}" aria-expanded="${open}"><span class="spread"><h3><small class="venue" data-v="${P.blockVenue(blk)}">${esc(P.VENUES[P.blockVenue(blk)])}${isNext && st !== "done" ? " · up next" : ""}</small>${esc(blk.title)}</h3>${stTag || '<span class="blk-plus" aria-hidden="true"></span>'}</span>
         <span class="blk-peek">${blk.mins} min. ${esc(blk.drills.map(id => (P.byId[id] || {}).name).filter(Boolean).join(", "))}</span></button>
         <p class="block-sub blk-body">${blk.mins} min${blk.optional ? ". Optional, only if you have energy" : ""}${blk.phaseLabel ? `. ${esc(blk.phaseLabel)}` : ""}${blk.roundFocus ? `. Extra time: your rounds lose most in ${esc(focusLabel(blk.roundFocus).toLowerCase())}` : ""}</p>
         ${blk.dose ? `<div class="dose">${esc(blk.dose)}</div>` : ""}
@@ -321,7 +322,7 @@
         <div class="day-date"><span>${esc(fmt(d, { weekday: "short" }))}</span><b>${P.parse(d).getDate()}</b></div>
         <div class="day-info"><b>${esc(sess.preStart ? "Before start" : mainTitle(sess.title))}</b>
           <span class="day-what">${esc(P.DAY_TYPES[sess.type].label)}${sess.preStart || !sess.mins ? "" : `, ${sess.mins} min`}${misses ? `, ${misses} missed` : ""}</span>
-          ${sess.preStart || !sess.blocks.length ? "" : `<span>${esc(sess.blocks.map(x => SHORT[x.area] || x.area).filter((v, i, a) => a.indexOf(v) === i).join(" · "))}</span>`}</div>
+          ${sess.preStart || !sess.blocks.length ? "" : `<span>${esc((P.dayVenues(sess).map(v => P.VENUES[v]).join(" · ")) || "Anywhere")}</span>`}</div>
         <div class="day-st" data-st="${st || ""}">${st === "done" ? TICK : ""}</div>
       </button>`;
     }).join("");
@@ -1616,7 +1617,7 @@
           <input type="file" id="importFile" accept="application/json,.json" hidden>
         </div>
       </div>
-      <p class="small muted">Golf Buddy v0.21.1, full-year programme linked to your roster.</p>`;
+      <p class="small muted">Golf Buddy v0.22.0, full-year programme linked to your roster.</p>`;
     $("#pfStart").onchange = e => { if (e.target.value) setProfile(pp => { pp.start = e.target.value; }); };
     $$("#view-profile [data-wd]").forEach(s => s.onchange = () => setProfile(pp => { pp.week[+s.dataset.wd] = s.value; }));
     $("#pfNotes").onchange = e => setProfile(pp => { pp.notes = e.target.value; });
