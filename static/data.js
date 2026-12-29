@@ -167,6 +167,24 @@
     D({ id: "fairway-finder", name: "Fairway finder", area: "long", where: "range", mins: 15, stage: "game",
       how: "Pick two range markers as a fairway. Driver, full routine each ball. Combine-style scoring.",
       score: "% in the fairway out of 14", src: SRC.combine }),
+    // ---------- 120-ball range with a set-your-own-yardage closest to the pin ----------
+    D({ id: "r120-warm", name: "Warm-up (10 balls)", area: "wedges", where: "range", mins: 8, stage: "both",
+      how: "6 easy half-swing wedges, then 4 smooth three-quarter 8-irons. Ball first. No scoring.", src: SRC.combine }),
+    D({ id: "r120-wedge", name: "Closest to the pin: wedges (30 balls)", area: "wedges", where: "range", mins: 20, stage: "game",
+      how: "Set the game to 40, 50, 60, 70, 80 and 90 yards. 5 balls at each, full routine every ball. Log the average distance from the pin the game gives you.",
+      score: "Average feet from the pin (wedges)", better: "low", src: SRC.combine }),
+    D({ id: "r120-iron", name: "Closest to the pin: irons (25 balls)", area: "irons", where: "range", mins: 18, stage: "game",
+      how: "Set the game to 100, 120, 140, 160 and 180 yards. 5 balls at each with the right club. Pick your target, see the shot, commit. Log the average distance from the pin.",
+      score: "Average feet from the pin (irons)", better: "low", src: SRC.combine }),
+    D({ id: "r120-green", name: "Long irons to greens (15 balls)", area: "long", where: "range", mins: 12, stage: "game",
+      how: "Pick a green target at about 170 to 190 yards. 5 balls each with the 5-iron, 4-iron and hybrid. Get it up and land it on the green. Count the greens hit.",
+      score: "Greens hit out of 15", src: SRC.combine }),
+    D({ id: "r120-fw", name: "Fairways (25 balls)", area: "long", where: "range", mins: 18, stage: "game",
+      how: "Pick a fairway, two markers about 30 yards apart. 10 drivers, 8 fairway woods, 7 hybrids, full routine every ball, about 80% effort. Count the fairways hit.",
+      score: "Fairways out of 25", src: SRC.combine }),
+    D({ id: "r120-finish", name: "One-ball finisher (15 balls)", area: "course", where: "range", mins: 12, stage: "game",
+      how: "Play it like a round. Every ball is a different club and target: driver to the fairway, then a random wedge yardage, then a long iron at a green, and so on. One ball each, no do-overs. Count the hits.",
+      score: "Hits out of 15", src: SRC.combine }),
     // ---------- sim bay (e.g. Swingers: an hour, unlimited balls) ----------
     D({ id: "sim-warm", name: "Sim bay warm-up", area: "wedges", where: "any", mins: 5, stage: "both",
       how: "5 minutes. 10 easy half swings with a wedge, then 5 three-quarter wedges at a target. Ball first, smooth tempo. No scoring yet.", src: SRC.combine }),
@@ -573,10 +591,20 @@
 
   // Sessions set for a specific day on request (these win over the normal plan for that date).
   const PLANNED = {
-    "2026-12-28": { title: "Swingers sim bay · first night", blocks: [
-      ["warm", "wedges", "Warm-up: easy wedges", 5, ["sim-warm"]],
-      ["ctp", "wedges", "Closest to the pin game", 30, ["sim-ctp"], "Pick a points score to beat before you start. Log your best game's points and where you got stuck."],
-      ["long", "long", "Long clubs: 6-iron to driver", 20, ["sim-long"], "4 balls each: 6, 5, 4-iron, hybrid, wood, driver. Log how many were on target out of 24."] ] },
+    "2026-12-29": { title: "Catch-up: Monday's range · 120 balls", blocks: [
+      ["warm", "wedges", "Warm-up: 10 balls", 8, ["r120-warm"]],
+      ["wedge", "wedges", "Closest to the pin: wedges, 30 balls", 20, ["r120-wedge"], "Monday's session rebuilt for a 120-ball range. Count your balls: 10 + 30 + 25 + 15 + 25 + 15 = 120."],
+      ["iron", "irons", "Closest to the pin: irons, 25 balls", 18, ["r120-iron"]],
+      ["green", "long", "Long irons to greens, 15 balls", 12, ["r120-green"]],
+      ["fw", "long", "Driver, wood, hybrid to fairways, 25 balls", 18, ["r120-fw"]],
+      ["finish", "course", "One-ball finisher, 15 balls", 12, ["r120-finish"], "Night shift tonight: if you're flagging, drop this block and go home."] ] },
+    "2026-12-28": { title: "Range · 120 balls (caught up Tuesday)", blocks: [
+      ["warm", "wedges", "Warm-up: 10 balls", 8, ["r120-warm"]],
+      ["wedge", "wedges", "Closest to the pin: wedges, 30 balls", 20, ["r120-wedge"], "Monday's session rebuilt for a 120-ball range. Count your balls: 10 + 30 + 25 + 15 + 25 + 15 = 120."],
+      ["iron", "irons", "Closest to the pin: irons, 25 balls", 18, ["r120-iron"]],
+      ["green", "long", "Long irons to greens, 15 balls", 12, ["r120-green"]],
+      ["fw", "long", "Driver, wood, hybrid to fairways, 25 balls", 18, ["r120-fw"]],
+      ["finish", "course", "One-ball finisher, 15 balls", 12, ["r120-finish"], "Night shift tonight: if you're flagging, drop this block and go home."] ] },
   };
   const api = { PLANNED, SRC, DRILLS, GYM, HOME, GYM_PHASES, PROGRESSION, BLOCKS, LEVELS, BENCH, ROUND_BENCH, ROUND_AREA, MENTAL, TAPER, WEATHER, YARDS, FUEL, TESTS, BASELINE, AREAS, STARTING_PROFILE, CLUBS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

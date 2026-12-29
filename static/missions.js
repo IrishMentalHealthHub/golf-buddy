@@ -70,6 +70,13 @@
   S["par36"] = () => ({ objective: "18 up-and-downs, par 2 each. Beat your score against 36.", setup: ["6 easy, 6 medium, 6 hard spots round the green.", "Chip and putt out every hole."],
     reps: [...Array(18)].map((_, i) => num(`Hole ${i + 1} of 18`, `${["Easy", "Medium", "Hard"][Math.floor(i / 6)]} spot. Strokes to hole out?`, "strokes")), score: r => sum(r) - 36, better: "low" });
   S["t-upd"] = S["par36"];
+  S["r120-warm"] = () => ({ objective: "Loosen up and find the middle of the face.", setup: ["Wedge and 8-iron. No targets yet."], reps: [...[...Array(6)].map((_, i) => done(`Wedge ${i + 1} of 6`, "Easy half-swing wedge, ball first.")), ...[...Array(4)].map((_, i) => done(`8-iron ${i + 1} of 4`, "Smooth three-quarter 8-iron."))], score: () => null });
+  S["r120-wedge"] = () => ({ objective: "Wedges to the number: lowest average distance from the pin.", setup: ["Set the closest to the pin game to 40, 50, 60, 70, 80 and 90 yards."], reps: [40, 50, 60, 70, 80, 90].flatMap(y => [1, 2, 3, 4, 5].map(b => ft(`${y} yd, ball ${b} of 5`, `${y} yards, full routine.`))), score: avg, better: "low" });
+  S["r120-iron"] = () => ({ objective: "Irons to the number: lowest average distance from the pin.", setup: ["Set the game to 100, 120, 140, 160 and 180 yards. Right club for each."], reps: [100, 120, 140, 160, 180].flatMap(y => [1, 2, 3, 4, 5].map(b => ft(`${y} yd, ball ${b} of 5`, `${y} yards, full routine.`))), score: avg, better: "low" });
+  S["r120-green"] = () => ({ objective: "Get the long clubs up and onto the green.", setup: ["Green target at about 170 to 190 yards."], reps: ["5-iron", "4-iron", "Hybrid"].flatMap(c => [1, 2, 3, 4, 5].map(b => yes(`${c}, ball ${b} of 5`, `${c} at the green.`, "On the green", "Missed"))), score: made });
+  S["r120-fw"] = () => ({ objective: "Find the fairway with the long clubs.", setup: ["Two markers about 30 yards apart as your fairway. About 80% effort."], reps: [["Driver", 10], ["Fairway wood", 8], ["Hybrid", 7]].flatMap(([c, n]) => [...Array(n)].map((_, b) => yes(`${c}, ball ${b + 1} of ${n}`, `${c}, full routine.`, "Fairway", "Missed"))), score: made });
+  S["r120-finish"] = d => { const rnd = seeded(d + "fin"); const shots = ["Driver to the fairway", "Wedge to " + (40 + 10 * Math.floor(rnd() * 6)) + " yards", "Long iron at a green", "Hybrid to the fairway", "Iron to " + (100 + 20 * Math.floor(rnd() * 5)) + " yards"];
+    return { objective: "One ball, one chance: play it like a round.", setup: ["Different club and target every ball. No do-overs."], reps: [...Array(15)].map((_, i) => yes(`Ball ${i + 1} of 15`, shots[i % 5] + ".", "Hit it", "Missed")), score: made }; };
   S["pitch-holes"] = () => { const Z = [{ t: "0–5 ft (9.5)", v: 9.5 }, { t: "5–10 ft (5.5)", v: 5.5 }, { t: "10–15 ft (3)", v: 3 }, { t: "15–25 ft (1.5)", v: 1.5 }, { t: "25+ ft (0.5)", v: 0.5 }, { t: "Missed green (−1.5)", v: -1.5 }];
     return { objective: "Score as many points as you can from 40 to 120 yards.", setup: ["Two balls from each distance."], reps: [40, 60, 80, 100, 120].flatMap(y => [1, 2].map(b => zone(`${y} yd, ball ${b} of 2`, `Pitch from ${y} yards.`, Z))), score: r => Math.round(sum(r) * 10) / 10 }; };
   S["assault"] = () => ({ objective: "Clear as many levels as you can with 10 balls. Golf Buddy's version: distances grow each level.", setup: ["Each level is four shots: a lag putt, a pitch, a chip and a short putt. All four must hit their target."], mode: "ladder",
@@ -223,7 +230,9 @@
     if (m.mode === "fixed") {
       const yd = m.reps.map(r => (/^(\d+) yards\b/.exec(r.do) || [])[1]);
       if (m.reps.length > 4 && yd.every(Boolean)) {
-        steps = [`${m.reps.length} balls, one at a time, in this order (yards): ${yd.join(", ")}.`, "Log how many feet each one finishes from the number. Guided mode calls each one."];
+        const runs = []; for (const y of yd) { const r = runs[runs.length - 1]; if (r && r.y === y) r.n++; else runs.push({ y, n: 1 }); }
+        const even = runs.length > 1 && runs.every(r => r.n === runs[0].n && r.n > 1);
+        steps = [even ? `${runs[0].n} balls at each: ${runs.map(r => r.y).join(", ")} yards.` : `${m.reps.length} balls, one at a time, in this order (yards): ${yd.join(", ")}.`, "Log how many feet each one finishes from the number. Guided mode calls each one."];
       } else {
         const clean = t => t.replace(/\s*\([^)]*score[^)]*\)/i, "").split(/(?<=[.!?])\s+/).filter(x => !/\?$/.test(x.trim()) && !/counts\.?$/i.test(x.trim())).join(" ").trim();
         const groups = [];

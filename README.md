@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.25.0: 120-ball range catch-up
+- Monday's range session rebuilt for a range with a 120-ball bucket and a set-your-own-yardage closest to the pin: a 10-ball warm-up, 30 wedges (40 to 90 yards), 25 irons (100 to 180), 15 long irons to greens, 25 driver, wood and hybrid to fairways, then a 15-ball one-ball finisher.
+- It's on Tuesday 29 December as "Catch-up", and on Monday 28 so you can look back at it.
+
 ## v0.24.0: strength through nights
 - On nights 3 and 6 of a run, if your check-in shows some energy, the optional session is a 25-minute strength top-up instead of golf. It's trap bar deadlift, dumbbell bench, row and Pallof press at 2 × 5–6, stopping with 3 reps left, with a home version using the slam ball and bands. There are no jumps or speed work on nights.
 - The other nights rotate between range, chipping and putting, and a few holes, as before.

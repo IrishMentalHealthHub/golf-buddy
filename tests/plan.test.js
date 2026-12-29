@@ -770,15 +770,18 @@ test("handicap index: plus handicaps, WHS range, sorted history, sync and coach 
   assert.equal(P.coachSnapshot(m, "2026-12-25").handicap.history.length, 3);
 });
 
-test("a planned day (Swingers sim bay) replaces the normal session", () => {
+test("a planned day (120-ball range catch-up) replaces the normal session", () => {
   Object.assign(G.PLANNED, PLANNED0);
   const s = fresh();
   s.dayTypes["2026-12-28"] = { v: "night", t: 1 };
   const x = P.session(s, "2026-12-28");
   for (const k of Object.keys(G.PLANNED)) delete G.PLANNED[k];
-  assert.match(x.title, /Swingers/);
-  assert.deepEqual(x.blocks.map(b => b.drills[0]), ["sim-warm", "sim-ctp", "sim-long"]);
-  assert.equal(x.mins, 55);
+  assert.match(x.title, /120 balls/);
+  assert.equal(x.blocks.length, 6);
+  const M = require("../static/missions.js");
+  const balls = { "r120-warm": 10, "r120-wedge": 30, "r120-iron": 25, "r120-green": 15, "r120-fw": 25, "r120-finish": 15 };
+  assert.equal(x.blocks.reduce((a, b) => a + M.plan(b.drills[0], { date: "2026-12-29" }).reps.length, 0), 120);
+  for (const b of x.blocks) assert.equal(M.plan(b.drills[0], {}).reps.length, balls[b.drills[0]]);
 });
 
 test("every drill has a plain brief with steps", () => {
