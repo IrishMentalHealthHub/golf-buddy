@@ -497,10 +497,13 @@
         return finish({ ...base, night, title: "First night · range hour", blocks });
       }
       if (n > 1 && rd != null && rd >= 4.5 && w > 0) {
-        const opt = ["range", "short", "holes"][(n - 2) % 3];
+        // Twice a run (nights 3 and 6) the option is a short strength top-up: one short session a week holds most strength.
+        const opt = { 2: "range", 3: "strength", 4: "short", 5: "holes", 6: "strength", 7: "range" }[n] || ["range", "short", "holes"][(n - 2) % 3];
         const o = { optional: true, note: "Only if you've energy. " + NOTE };
         if (opt === "range") { blocks.push(B("strike", "strike", "Range: strike", 20, ["line-drill"], o)); blocks.push(B("wedges", "wedges", "Wedges to the number", 15, ["callout"])); }
         if (opt === "short") { blocks.push(B("short", "short", "Up-and-down game", 25, ["par36"], o)); blocks.push(B("putting", "putting", "21 Around the World", 15, ["around21"])); }
+        if (opt === "strength") blocks.push(B("gym", "gym", "Strength top-up", 25, ["g-trapbar", "g-dbbench", "g-row", "g-pallof"], { ...o, dose: "2 × 5–6, stop with 3 reps left. Rest 2 minutes.",
+          note: "Keeps your strength ticking over through nights. Nothing to failure, no jumps or speed work. No gym? Do it at home: slam ball and band squats, presses and rows, same sets. " + NOTE }));
         if (opt === "holes") blocks.push(B("course", "course", "A few holes (6 is plenty)", 75, ["nine-qual"], { ...o, note: "Play 6 holes like a qualifier: full routine, hole everything out, count rushed shots. " + NOTE }));
         blocks.push(B("mind", "mental", "Breathing before your nap", 5, ["breath"]));
         return finish({ ...base, night, title: `Night ${n} · optional session`, blocks });

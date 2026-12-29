@@ -161,7 +161,10 @@ test("night run: first night is a range hour, later nights depend on the check-i
     assert.ok(x.blocks[0].optional);
     opts.push(x.blocks[0].area);
   }
-  assert.deepEqual(opts, ["strike", "short", "course"]);
+  assert.deepEqual(opts, ["strike", "gym", "short"]);
+  const top = P.session(s, "2026-12-31").blocks[0];
+  assert.ok(top.mins <= 30 && top.optional && /2 ×/.test(top.dose));
+  assert.ok(!P.session(s, "2026-12-31").blocks.some(b => b.area === "speed"));
 });
 
 test("two easy days in a row make the next day light", () => {

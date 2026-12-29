@@ -2,6 +2,10 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.24.0: strength through nights
+- On nights 3 and 6 of a run, if your check-in shows some energy, the optional session is a 25-minute strength top-up instead of golf. It's trap bar deadlift, dumbbell bench, row and Pallof press at 2 × 5–6, stopping with 3 reps left, with a home version using the slam ball and bands. There are no jumps or speed work on nights.
+- The other nights rotate between range, chipping and putting, and a few holes, as before.
+
 ## v0.23.0: exact orders on the Today screen
 - Each drill in the open block now shows its setup, numbered reps and your target to beat, without tapping in. It hides once the drill is ticked.
 - Gym exercises show exact sets, reps, reps left and rest. Main lifts and accessories get their own doses (for example 4 × 5–6 for main lifts, 3 × 8 for accessories in the strength phase), and the power and contrast phases are handled properly.
