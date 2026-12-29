@@ -2,6 +2,9 @@
 
 A private, phone-first golf training programme — part of the Buddy family with Roster Buddy, Budget Buddy and Task Buddy. It runs you like a D1 college player with a tour pro's methods on top: the coach sets the plan, you attack it, and anything you miss gets a reason so the plan can react.
 
+## v0.26.1
+- Fix: in guided mode, the "Enter each shot" list opened behind the guided screen.
+
 ## v0.26.0: enter each shot
 - "Enter each shot" on any drill that's scored shot by shot: type feet from the pin, tap Hit or Missed, or type strokes, and the app works out the average or the total live. You can save part-way and come back.
 - It works on Today and in guided mode, and the shots are kept with the log.

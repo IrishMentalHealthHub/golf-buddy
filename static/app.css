@@ -551,3 +551,4 @@ body.coach { padding-bottom: 24px; }
 .yn button[aria-pressed="true"]:first-child { background: var(--green); border-color: var(--green); color: var(--paper); }
 .yn button[aria-pressed="true"]:last-child { background: var(--pencil); border-color: var(--pencil); color: var(--paper); }
 #shotSave { margin-top: 14px; width: 100%; }
+#shotScrim { z-index: 90; }
