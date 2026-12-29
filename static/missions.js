@@ -231,7 +231,9 @@
       if (steps.length > 12) steps = [...steps.slice(0, 11), `…and ${steps.length - 11} more like this. Guided mode calls each one.`];
     } else {
       const first = m.mode === "ladder" ? m.next(state(m, [])) : m.rep(1);
-      steps = [first ? first.do.replace(/\s*\d+ of \d+ needed so far\.?/, "") : "", m.mode === "streak" ? "Keep going. A miss resets the count. Your best streak is the score." : m.mode === "until" ? "Keep going until you've made it 10 times. Fewer putts is better." : "Pass to move up a level. The level you reach is the score."].filter(Boolean);
+      const q = first ? first.do.replace(/\s*\d+ of \d+ needed so far\.?/, "").split(/(?<=[.!?])\s+/) : [];
+      const okTxt = first && first.input === "yes" ? ` Counts if: ${first.ok.toLowerCase()}.` : "";
+      steps = [q.filter(x => !/\?$/.test(x.trim())).join(" ") + (q.some(x => /\?$/.test(x.trim())) ? " " + q.filter(x => /\?$/.test(x.trim())).join(" ").replace(/\?$/, ".").replace(/^(\w)/, c => c) : "") + okTxt, m.mode === "streak" ? "Keep going. A miss resets the count. Your best streak is the score." : m.mode === "until" ? "Keep going until you've made it 10 times. Fewer putts is better." : "Pass to move up a level. The level you reach is the score."].filter(Boolean);
     }
     return { objective: m.objective, setup: (m.setup || []).filter(Boolean), steps, scored: !!(G.DRILLS.find(d => d.id === drillId) || {}).score, better: m.better };
   }
